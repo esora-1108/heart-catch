@@ -407,8 +407,9 @@
   var selectedChar = "lavender";
   var evil = false; // 殺意の波動に目覚めた（邪悪）フォームかどうか
   /* 隠しキャラ（hidden: true）: キャラ選択画面で通常キャラ全員を選択し、
-     殺意フォームも全員分やると出現する。進捗は保存しない（メモリ上のみ）ので、
-     リロードすると消え、毎回全員分やり直す必要がある。
+     殺意フォームも全員分やると出現する。進捗は保存しない（メモリ上のみ）うえ、
+     キャラ選択画面を離れた時点（タイトルへ戻る／難易度へ進む等）で
+     出現状態と進捗をリセットするので、次に選択画面へ来たら毎回全員分やり直す。
      旧バージョンが保存したキーが残っていれば削除しておく。 */
   var BASE_CHAR_ORDER = CHAR_ORDER.filter(function (id) { return !CHARACTERS[id].hidden; });
   var HIDDEN_CHAR_ID = CHAR_ORDER.filter(function (id) { return CHARACTERS[id].hidden; })[0];
@@ -595,6 +596,21 @@
       { sizeSpread: 14, distBase: 60, distSpread: 120, lift: 50, durBase: 700, durSpread: 400 });
     selectChar(HIDDEN_CHAR_ID, true);
     playVoice("start");
+  }
+  /* キャラ選択画面を離れたら隠しキャラを消し、進捗もリセットする。
+     幸子を選択したまま難易度へ進んだ場合は、その回の選択だけは残して
+     プレイできるようにし、タイトル／選択画面へ入る時点で選択も通常キャラへ
+     戻す（showMenu 参照）。 */
+  function resetHiddenUnlock() {
+    hiddenUnlock.normal = [];
+    hiddenUnlock.evil = [];
+    hiddenUnlock.unlocked = false;
+    charCards.forEach(function (entry) {
+      if (entry.id === HIDDEN_CHAR_ID) entry.card.style.display = "none";
+    });
+    // 出現バナーが次の画面に残らないように消す
+    evilBanner.classList.remove("show");
+    if (evilBannerTimer) { clearTimeout(evilBannerTimer); evilBannerTimer = null; }
   }
   function recordCharSelect(id) {
     if (hiddenUnlock.unlocked || BASE_CHAR_ORDER.indexOf(id) < 0) return false;
@@ -1907,6 +1923,15 @@
   /* ---------- 画面遷移: タイトル → キャラ選択 → 難易度選択 → ゲーム ---------- */
   var menuScreen = "title"; // title | char | diff（state が ready の間だけ意味を持つ）
   function showMenu(name) {
+    // キャラ選択画面を離れたら隠しキャラの出現状態と進捗をリセット
+    if (menuScreen === "char" && name !== "char") resetHiddenUnlock();
+    // タイトル／選択画面へ入る時点で隠しキャラが未出現なら、選択も通常キャラへ
+    // 戻す（幸子のまま難易度・ゲームへ進んで戻ってきた場合など。
+    // 難易度画面ではその回の選択として幸子を残す）
+    if ((name === "char" || name === "title") && isHiddenLocked(selectedChar)) {
+      evil = false;
+      selectChar(BASE_CHAR_ORDER[0], false);
+    }
     menuScreen = name;
     titleOverlay.classList.toggle("hidden", name !== "title");
     charOverlay.classList.toggle("hidden", name !== "char");
