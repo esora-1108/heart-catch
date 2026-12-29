@@ -239,6 +239,18 @@
         border-bottom-right-radius: 4px;
       }
       #speech.show { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+      /* いたずら雲ヒット時: おっさん声に合わせた野太い吹き出し */
+      #speech.ossan {
+        font-size: 23px;
+        letter-spacing: 0.04em;
+        color: #3d2b63;
+        background: #fff6e3;
+        border-color: #6d5aa8;
+        border-radius: 12px;
+        transform: translate(-50%, -100%) scale(0.7) rotate(-2deg);
+      }
+      #speech.ossan::after { background: #fff6e3; border-right-color: #6d5aa8; border-bottom-color: #6d5aa8; }
+      #speech.ossan.show { transform: translate(-50%, -100%) scale(1) rotate(-2deg); }
 
       /* ---------- falling items / fx ---------- */
       .item {
@@ -812,12 +824,71 @@
         function sndEnd() { [659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.51].forEach(function (f, i) { tone(f, 0.34, "triangle", 0.22, i * 0.14); }); }
         function sndStart() { [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { tone(f, 0.24, "triangle", 0.2, i * 0.08); }); }
 
+        /* いたずら雲ヒット時のおっさん声「痛ってぇ！」
+           speechSynthesisでピッチをぐっと下げ、少しゆっくり太く読む。
+           音声が使えない環境では何もせず、吹き出しだけ表示する。 */
+        var ossanVoice = null, ossanVoiceTried = false;
+        function pickOssanVoice(synth) {
+          var voices = [];
+          try { voices = synth.getVoices() || []; } catch (err) { return null; }
+          var ja = voices.filter(function (v) { return /^ja([-_]|$)/i.test(v.lang || ""); });
+          if (!ja.length) return null;
+          // 男性っぽい日本語ボイスがあれば優先（iOSのOtoya等）
+          var male = ja.filter(function (v) {
+            return /otoya|ichiro|hattori|takumi|keita|daichi|male|男/i.test(v.name || "");
+          });
+          return male[0] || ja[0];
+        }
+        function warmOssanVoice() {
+          try {
+            var synth = window.speechSynthesis;
+            if (!synth) return;
+            ossanVoice = pickOssanVoice(synth);
+            if (!ossanVoiceTried && typeof synth.addEventListener === "function") {
+              ossanVoiceTried = true;
+              synth.addEventListener("voiceschanged", function () {
+                ossanVoice = pickOssanVoice(synth);
+              });
+            }
+          } catch (err) { /* 音声なしでもゲームは続く */ }
+        }
+        function speakOssan(text) {
+          if (!soundOn) return;
+          try {
+            var synth = window.speechSynthesis;
+            if (!synth || typeof SpeechSynthesisUtterance === "undefined") return;
+            if (!ossanVoice) warmOssanVoice();
+            var u = new SpeechSynthesisUtterance(text);
+            u.lang = "ja-JP";
+            u.pitch = 0.12;  // ぐっと低く
+            u.rate = 0.8;    // 少しゆっくり、野太く
+            u.volume = 1;
+            if (ossanVoice) u.voice = ossanVoice;
+            if (synth.speaking || synth.pending) {
+              // 前の声が残っていたら止めてから言い直す（連続ヒットでも溜まらない）
+              synth.cancel();
+              setTimeout(function () {
+                try { if (soundOn) synth.speak(u); } catch (err) {}
+              }, 60);
+            } else {
+              synth.speak(u);
+            }
+          } catch (err) { /* 吹き出しだけ出す */ }
+        }
+        function stopOssanVoice() {
+          try {
+            if (window.speechSynthesis) window.speechSynthesis.cancel();
+          } catch (err) {}
+        }
+        warmOssanVoice();
+
         document.getElementById("soundBtn").addEventListener("click", function (e) {
           e.stopPropagation();
           soundOn = !soundOn;
           document.getElementById("soundOnIco").style.display = soundOn ? "" : "none";
           document.getElementById("soundOffIco").style.display = soundOn ? "none" : "";
           if (soundOn) { ensureAudio(); tone(1046.5, 0.18, "sine", 0.18); }
+          else stopOssanVoice();
         });
 
         /* ---------- characters ---------- */
@@ -834,7 +905,7 @@
             lines: {
               start: "いくよー！",
               star: "お星さまゲット！",
-              cloud: "きゃっ！いたずら雲…",
+              cloud: "痛ってぇ！",
               miss: "あっ…おちちゃった",
               combo10: "10コンボ！ ×2だよ！",
               combo20: "20コンボ！ ×3！！",
@@ -853,7 +924,7 @@
             lines: {
               start: "ふむ、来い",
               star: "星の音がする",
-              cloud: "ぬっ、いたずら雲か",
+              cloud: "痛ってぇ！",
               miss: "音が遠ざかった…",
               combo10: "10コンボ！ ×2だよ",
               combo20: "20コンボ！ ×3！",
@@ -1102,8 +1173,9 @@
           speech.style.top = (girl.offsetTop - 12) + "px";
         }
 
-        function say(text, ms) {
+        function say(text, ms, cls) {
           speech.textContent = text;
+          speech.classList.toggle("ossan", cls === "ossan");
           speech.classList.add("show");
           if (speechTimer) clearTimeout(speechTimer);
           speechTimer = setTimeout(function () { speech.classList.remove("show"); }, ms || 1300);
@@ -1224,7 +1296,8 @@
             floatText(cx, cy - 18, String(info.pts), "minus");
             bounceGirl("hurtShake");
             sndCloud();
-            say(line("cloud"), 1300);
+            say(line("cloud"), 1300, "ossan");
+            speakOssan(line("cloud"));
             flash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: "ease-out" });
             if (navigator.vibrate) navigator.vibrate(60);
           }
@@ -1245,6 +1318,7 @@
         }
         function startGame() {
           ensureAudio();
+          warmOssanVoice();
           resetEntry();
           clearItems();
           score = 0; combo = 0; maxCombo = 0; caught = 0; missStreak = 0;
