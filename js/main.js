@@ -501,7 +501,7 @@
     diffSkillText.textContent =
       (evil ? "殺意スキル：" : "スキル：") + (evil ? def.evilSkillName : def.skillName) +
       "／必殺技：" + def.specialName;
-    specialBtnName.textContent = def.specialName;
+    specialBtnName.textContent = def.specialNameBtn || def.specialName;
     specialBtn.setAttribute("aria-label", "必殺技 " + def.specialName + "：" + def.specialDesc);
   }
   function selectChar(id, pop) {
