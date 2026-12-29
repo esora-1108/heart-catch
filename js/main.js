@@ -240,29 +240,82 @@
     if (p && typeof p.then === "function") p.then(function () { if (soundOn) fn(); }).catch(function () {});
     else fn();
   }
-  /* 必殺ゲージ満タン: キラキラ上昇するアルペジオ＋高音のきらめき */
+  /* 必殺技用: キャッチ音(高音サインのピロッ)と混ざらないよう、
+     ノイズ・打撃・低音中心の音色にする */
+  function noiseHit(dur, vol, delay, filterType, freq, q) {
+    if (!soundOn || !audioCtx) return;
+    var t = audioCtx.currentTime + (delay || 0);
+    var len = Math.max(1, Math.floor(audioCtx.sampleRate * dur));
+    var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    var src = audioCtx.createBufferSource(); src.buffer = buf;
+    var f = audioCtx.createBiquadFilter();
+    f.type = filterType || "bandpass"; f.frequency.value = freq || 1800; f.Q.value = q || 0.8;
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(masterGain);
+    src.start(t); src.stop(t + dur + 0.02);
+  }
+  /* 太鼓: ピッチが急降下する低音打撃 */
+  function drumHit(vol, delay, hi, lo, dur) {
+    if (!soundOn || !audioCtx) return;
+    var t = audioCtx.currentTime + (delay || 0);
+    dur = dur || 0.16;
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(hi || 190, t);
+    o.frequency.exponentialRampToValueAtTime(lo || 58, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(masterGain);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  /* 必殺ゲージ満タン: ドラムロール(加速・クレッシェンド)→ファンファーレ和音 */
   function sndSpecialReady() {
     if (!soundOn) return;
     playWhenRunning(function () {
-      seq([783.99, 1046.5, 1318.51, 1567.98, 2093, 2637.02, 3135.96], 0.34, "triangle", 0.42, 0.06);
-      seq([1567.98, 2093, 2637.02, 3135.96, 4186.01], 0.3, "square", 0.1, 0.07, 0.12);
-      tones([[1046.5, 0.55, "triangle", 0.34, 0.46], [1318.51, 0.55, "triangle", 0.3, 0.46],
-             [1567.98, 0.55, "triangle", 0.3, 0.46], [2093, 0.6, "sine", 0.28, 0.46],
-             [3135.96, 0.65, "sine", 0.22, 0.52], [4186.01, 0.7, "sine", 0.2, 0.58]]);
+      // ドラムロール: 間隔が詰まっていく打撃＋スネア風ノイズ
+      var t = 0, gap = 0.085;
+      for (var i = 0; i < 11; i++) {
+        var v = 0.14 + i * 0.035; // だんだん大きく
+        drumHit(v, t, 210, 70, 0.11);
+        noiseHit(0.055, v * 0.75, t, "bandpass", 2100, 0.7);
+        t += gap; gap = Math.max(0.032, gap * 0.86);
+      }
+      // 締めの大太鼓＋シンバル風ノイズ
+      drumHit(0.62, t, 170, 42, 0.55);
+      noiseHit(0.7, 0.2, t, "highpass", 5200, 0.5);
+      // ファンファーレ: ブラス風(sawtooth+square)の和音を「タ・タ・ター」
+      [0, 0.16, 0.32].forEach(function (off, k) {
+        var dur = k === 2 ? 0.75 : 0.15, vol = k === 2 ? 0.2 : 0.15;
+        [261.63, 329.63, 392, 523.25].forEach(function (fq) {
+          tone(fq, dur, "sawtooth", vol, t + off);
+          tone(fq * 2, dur, "square", vol * 0.32, t + off);
+        });
+      });
     });
   }
-  /* 必殺技発動（キャラ共通）: 低音の衝撃→急上昇→和音で派手に */
+  /* 必殺技発動（キャラ共通）: 低音ドーン＋金属的ヒット＋爆発ノイズ */
   function sndSpecialActivate() {
     if (!soundOn) return;
     playWhenRunning(function () {
-    tones([[49, 0.85, "sine", 0.5], [73.42, 0.75, "sawtooth", 0.24],
-           [98, 0.7, "triangle", 0.3, 0.02], [146.83, 0.6, "square", 0.12, 0.04]]);
-    seq([196, 261.63, 392, 523.25, 783.99, 1046.5, 1567.98, 2093], 0.36, "sawtooth", 0.17, 0.05, 0.03);
-    seq([392, 523.25, 659.25, 783.99, 1046.5, 1318.51], 0.4, "triangle", 0.3, 0.055, 0.22);
-    tones([[523.25, 0.8, "triangle", 0.36, 0.58], [659.25, 0.8, "triangle", 0.32, 0.58],
-           [783.99, 0.8, "triangle", 0.32, 0.58], [1046.5, 0.85, "sine", 0.34, 0.58],
-           [1567.98, 0.8, "sine", 0.26, 0.64], [2093, 0.8, "sine", 0.24, 0.7],
-           [2637.02, 0.75, "sine", 0.2, 0.76], [3135.96, 0.85, "sine", 0.2, 0.82]]);
+      // ドーン: 超低音のピッチ降下＋低域ノイズの爆発
+      drumHit(0.85, 0, 130, 28, 1.15);
+      drumHit(0.5, 0.02, 95, 34, 0.9);
+      noiseHit(0.85, 0.5, 0, "lowpass", 420, 0.6);
+      noiseHit(0.28, 0.3, 0, "bandpass", 900, 0.5);
+      // 金属的ヒット: 非整数倍音(鐘/鉄板風)を重ねる
+      [1244.5, 1867.7, 2630.1, 3521.6, 4978.2].forEach(function (fq, i) {
+        tone(fq, 0.9 - i * 0.11, i % 2 ? "square" : "sine", 0.16 - i * 0.018, 0.01);
+      });
+      noiseHit(0.5, 0.16, 0.01, "highpass", 6500, 0.5); // シャーン
+      // 0.22秒後にもう一発、少し低く重ねて余韻を厚く
+      drumHit(0.55, 0.22, 105, 30, 0.9);
+      [932.3, 1396.9, 2093.7, 2960.4].forEach(function (fq, i) {
+        tone(fq, 0.8 - i * 0.1, i % 2 ? "square" : "sine", 0.12 - i * 0.015, 0.23);
+      });
     });
   }
   function sndBarrier() { tones([[659.25, 0.2, "sine", 0.2], [987.77, 0.3, "sine", 0.18, 0.08]]); }
