@@ -230,24 +230,36 @@
   }
   function sndFeverEnd() { seq([1567.98, 1318.51, 1046.5], 0.24, "triangle", 0.14, 0.1); }
   function sndPower() { seq([880, 1174.66, 1567.98, 2093], 0.24, "triangle", 0.2, 0.06); }
+  /* iOS等でAudioContextがsuspendedのまま予約すると音が消えるため、
+     resume完了後に鳴らす（満タンはタップ外で起きるので特に重要） */
+  function playWhenRunning(fn) {
+    ensureAudio();
+    if (!audioCtx) return;
+    if (audioCtx.state === "running") { fn(); return; }
+    var p = audioCtx.resume();
+    if (p && typeof p.then === "function") p.then(function () { if (soundOn) fn(); }).catch(function () {});
+    else fn();
+  }
   /* 必殺ゲージ満タン: キラキラ上昇するアルペジオ＋高音のきらめき */
   function sndSpecialReady() {
     if (!soundOn) return;
-    ensureAudio();
-    seq([1046.5, 1318.51, 1567.98, 2093, 2637.02, 3135.96], 0.28, "triangle", 0.2, 0.055);
-    seq([2093, 2637.02, 3135.96, 4186.01], 0.22, "sine", 0.09, 0.07, 0.18);
-    tone(4186.01, 0.42, "sine", 0.1, 0.42);
+    playWhenRunning(function () {
+      seq([1046.5, 1318.51, 1567.98, 2093, 2637.02, 3135.96], 0.28, "triangle", 0.3, 0.055);
+      seq([2093, 2637.02, 3135.96, 4186.01], 0.22, "sine", 0.14, 0.07, 0.18);
+      tone(4186.01, 0.42, "sine", 0.16, 0.42);
+    });
   }
   /* 必殺技発動（キャラ共通）: 低音の衝撃→急上昇→和音で派手に */
   function sndSpecialActivate() {
     if (!soundOn) return;
-    ensureAudio();
+    playWhenRunning(function () {
     tones([[55, 0.65, "sine", 0.34], [82.41, 0.55, "sawtooth", 0.16],
            [110, 0.5, "triangle", 0.18, 0.03]]);
     seq([261.63, 392, 523.25, 783.99, 1046.5, 1567.98, 2093], 0.3, "sawtooth", 0.11, 0.045, 0.04);
     seq([523.25, 659.25, 783.99, 1046.5], 0.55, "triangle", 0.2, 0.02, 0.36);
     tones([[2093, 0.5, "sine", 0.12, 0.4], [2637.02, 0.45, "sine", 0.09, 0.46],
            [3135.96, 0.55, "sine", 0.1, 0.52]]);
+    });
   }
   function sndBarrier() { tones([[659.25, 0.2, "sine", 0.2], [987.77, 0.3, "sine", 0.18, 0.08]]); }
   function sndEvil() {
