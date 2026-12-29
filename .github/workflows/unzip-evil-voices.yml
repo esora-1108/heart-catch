@@ -1,0 +1,28 @@
+name: Unzip evil voices
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract mp3 files to assets/audio
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/evil-voices
+          mkdir -p /tmp/evil-voices assets/audio
+          unzip -o evil-voices.zip -d /tmp/evil-voices
+          count=$(find /tmp/evil-voices -type f -iname '*.mp3' | wc -l)
+          echo "mp3 count: $count"
+          test "$count" -eq 48
+          find /tmp/evil-voices -type f -iname '*.mp3' -exec cp -f {} assets/audio/ \;
+          rm evil-voices.zip .github/workflows/unzip-evil-voices.yml
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- assets/audio evil-voices.zip .github/workflows/unzip-evil-voices.yml
+          git commit -m "Add evil voice audio (48 mp3) to assets/audio and remove zip/workflow"
+          git push
