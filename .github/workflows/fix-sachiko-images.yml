@@ -1,0 +1,22 @@
+name: Fix sachiko images
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Move images into assets/images and remove nested dir and workflow
+        run: |
+          ls -l assets/images/assets/images
+          cp -f assets/images/assets/images/* assets/images/
+          rm -rf assets/images/assets .github/workflows/fix-sachiko-images.yml
+          ls -l assets/images
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Place sachiko-fix images in assets/images and remove workflow"
+          git push
