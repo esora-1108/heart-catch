@@ -77,6 +77,10 @@
   var cooldownPill = $("cooldownPill");
   var effectPills = $("effectPills");
   var pauseBtn = $("pauseBtn");
+  var specialBtn = $("specialBtn");
+  var specialGaugeFill = $("specialGaugeFill");
+  var specialBtnName = $("specialBtnName");
+  var specialBtnPct = $("specialBtnPct");
   // 画面（オーバーレイ）
   var titleOverlay = $("titleOverlay");
   var charOverlay = $("charOverlay");
@@ -455,7 +459,8 @@
     else selectLabel.innerHTML = 'キャラをえらんでね <span class="evilHint">（もう一度タップで…？）</span>';
     skillLabel.textContent = evil ? "殺意スキル" : "スキル";
     skillName.textContent = evil ? def.evilSkillName : def.skillName;
-    skillDesc.textContent = evil ? def.evilSkillDesc : def.skillDesc;
+    skillDesc.textContent = (evil ? def.evilSkillDesc : def.skillDesc) +
+      "／必殺技：" + def.specialName;
   }
   function updateCharImages(id) {
     var def = CHARACTERS[id];
@@ -475,7 +480,10 @@
     if (diffCharImg.getAttribute("src") !== diffSrc) diffCharImg.src = diffSrc;
     diffCharName.innerHTML = previewName.innerHTML;
     diffSkillText.textContent =
-      (evil ? "殺意スキル：" : "スキル：") + (evil ? def.evilSkillName : def.skillName);
+      (evil ? "殺意スキル：" : "スキル：") + (evil ? def.evilSkillName : def.skillName) +
+      "／必殺技：" + def.specialName;
+    specialBtnName.textContent = def.specialName;
+    specialBtn.setAttribute("aria-label", "必殺技 " + def.specialName + "：" + def.specialDesc);
   }
   function selectChar(id, pop) {
     if (!CHARACTERS[id]) return;
@@ -559,6 +567,32 @@
      1回のフィーバーは合計12秒まで（上限）。終了後は10秒クールダウンで再発動しない。 */
   var FEVER_TIME = 8, FEVER_EXTEND = 4, FEVER_MAX = 12, FEVER_COOLDOWN = 10;
   var fever = false, feverLeft = 0, feverElapsed = 0, feverCooldown = 0;
+  /* 必殺技: キャッチでゲージが溜まり（フィーバー中は半分）、満タンで
+     ボタン／スペース／Xキー発動。スキル・殺意スキル・フィーバーとは別枠で、
+     発動してもそれらの状態は変えない（得点倍率もそのまま乗る）。 */
+  var SPECIAL_MAX = 100;
+  var specialGauge = 0, suppressSpecialGain = false;
+  var freezeLeft = 0;      // 座頭市「時止め居合」
+  var megaLeft = 0;        // お姉さん「超筋肉キャッチ」
+  var showerLeft = 0, showerTimer = 0; // ラベンダー「ハートシャワー」残り個数
+  function gainSpecial(amount) {
+    if (suppressSpecialGain || state !== "playing") return;
+    var before = specialGauge;
+    specialGauge = Math.min(SPECIAL_MAX, specialGauge + amount * (fever ? 0.5 : 1));
+    if (before < SPECIAL_MAX && specialGauge >= SPECIAL_MAX) {
+      sndPower();
+      floatText(stageW() / 2, stageH() * 0.34, "必殺技 OK！", "big");
+      vibrate([30, 30, 60]);
+    }
+  }
+  function updateSpecialBtn() {
+    var pct = Math.floor(specialGauge / SPECIAL_MAX * 100);
+    specialGaugeFill.style.height = pct + "%";
+    specialBtnPct.textContent = pct + "%";
+    var ready = specialGauge >= SPECIAL_MAX;
+    specialBtn.disabled = !ready;
+    specialBtn.classList.toggle("ready", ready && state === "playing");
+  }
   var confettiTimer = 0, feverBannerTimer = null;
   var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -825,6 +859,12 @@
           "破壊の筋肉 波動まで" + Math.ceil(muscleWaveTimer) + "秒") : null,
         musclePullLeft > 0 ? 1 : 1 - muscleWaveTimer / MUSCLE_WAVE_INTERVAL]
     ].forEach(function (pill) { setEffectPill(pill[0], pill[1], pill[2]); });
+    [
+      ["freeze", freezeLeft > 0 ? "時止め居合 " + Math.ceil(freezeLeft) + "秒" : null, freezeLeft / 3.5],
+      ["mega", megaLeft > 0 ? "超筋肉キャッチ " + Math.ceil(megaLeft) + "秒" : null, megaLeft / 6],
+      ["shower", showerLeft > 0 ? "ハートシャワー のこり" + showerLeft + "個" : null, showerLeft / 12]
+    ].forEach(function (pill) { setEffectPill(pill[0], pill[1], pill[2]); });
+    updateSpecialBtn();
     girl.classList.toggle("shieldOn", barrierCount > 0 && state === "playing");
     girl.classList.toggle("magnetOn", magnetLeft > 0 && state === "playing");
     var sec = Math.max(0, Math.ceil(timeLeft));
@@ -1285,8 +1325,8 @@
     if (r < cloudRate + 0.28) return "candy";
     return "heart";
   }
-  function spawn() {
-    var type = pickType();
+  function spawn(typeOverride) {
+    var type = typeOverride || pickType();
     var info = TYPES[type];
     var el = makeEl("div", "item" + (type === "cloud" ? " cloudItem" : info.power ? " powerItem" : ""));
     el.innerHTML = ART[type] +
@@ -1408,6 +1448,7 @@
     var cx = it.x, cy = it.y;
     if (info.power) {
       registerCatch();
+      gainSpecial(8);
       var feverStartedP = checkFeverTrigger();
       applyPower(it.type);
       burst(cx, cy, 22);
@@ -1421,6 +1462,7 @@
       vibrate(35);
     } else if (info.good) {
       registerCatch();
+      gainSpecial(it.type === "star" ? 10 : it.type === "candy" ? 8 : 6);
       var feverStarted = checkFeverTrigger();
       // 得点倍率はキャラ定義側（ラベンダー「ハートブースト」1.5倍。
       // 殺意版「滅殺ハート」も倍率はそのまま、代わりにハートで爆発する）
@@ -1441,6 +1483,19 @@
       if (hasEvilSkill("explode") && it.type === "heart") {
         explodeHeart(it, cx, cy);
       }
+    } else if (megaLeft > 0 && !fever) {
+      // 超筋肉キャッチ中: 雲も叩き落として得点、コンボも続く
+      registerCatch();
+      var feverStartedM = checkFeverTrigger();
+      var smashPts = Math.round(20 * scoreMult());
+      score += smashPts;
+      burst(cx, cy, 24);
+      floatText(cx, cy - 22, "叩き落とし！ +" + smashPts, "big");
+      bounceGirl("catchBounce");
+      sndExplosion();
+      shakeStage(5);
+      if (!feverStartedM && !sayComboMilestone()) say("フッ、雲など効かん！", 1100);
+      vibrate(35);
     } else if (selectedChar === "swordsman" && !fever && (evil || Math.random() < 0.5)) {
       if (evil) {
         // 真・居合（殺意座頭市）: 雲を必ず斬り、斬った雲がハートに変わって
@@ -1462,6 +1517,7 @@
       }
       // 座頭市のスキル「仕込み刀・雲斬り」: 50%で雲を斬って無効化＋30点、コンボも続く
       registerCatch();
+      gainSpecial(6);
       var feverStartedS = checkFeverTrigger();
       var slashPts = 30;
       score += slashPts;
@@ -1475,6 +1531,7 @@
     } else if (barrierCount > 0 && !fever) {
       // バリアが雲を1回防ぐ（減点なし・コンボも途切れない・おっさん声も出ない）
       barrierCount--;
+      gainSpecial(4);
       floatText(cx, cy - 18, "バリアで防いだ！", "big");
       burst(cx, cy, 18);
       bounceGirl("catchBounce");
@@ -1520,12 +1577,74 @@
     return false;
   }
 
+  /* ---------- 必殺技 ---------- */
+  function sndSpecial() {
+    seq([523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98], 0.3, "triangle", 0.24, 0.07);
+    tones([[261.63, 0.5, "sawtooth", 0.06], [392, 0.5, "sawtooth", 0.05, 0.07]]);
+  }
+  // 陰湿男子「怨念回収」: 画面のものを全部回収（雲も得点、アイテム効果も得る）
+  function collectAllSpecial() {
+    var targets = items.slice();
+    var total = 0, gotPower = false;
+    suppressSpecialGain = true;
+    targets.forEach(function (it) {
+      var idx = items.indexOf(it);
+      if (idx < 0) return;
+      items.splice(idx, 1);
+      var info = TYPES[it.type];
+      burst(it.x, it.y, 13, EVIL_PARTICLE_COLORS);
+      removeItem(it);
+      registerCatch();
+      if (info.power) { applyPower(it.type); gotPower = true; }
+      else if (info.good) total += Math.round(info.pts * (charDef().scoreMult || 1) * scoreMult());
+      else total += Math.round(20 * scoreMult());
+      checkFeverTrigger();
+    });
+    suppressSpecialGain = false;
+    score += total;
+    floatText(stageW() / 2, stageH() * 0.42,
+      "怨念回収！" + (total > 0 ? " +" + total : "") + (gotPower ? " アイテムも！" : ""), "evil");
+  }
+  function activateSpecial() {
+    if (state !== "playing" || specialGauge < SPECIAL_MAX) return;
+    specialGauge = 0;
+    var def = charDef();
+    ensureAudio();
+    showFeverBanner("必殺技：" + def.specialName + "！");
+    say(def.specialLine, 2400);
+    sndSpecial();
+    bounceGirl("catchBounce");
+    burst(girlX, stageH() - 34 - girlH() * 0.7, 30, evil ? EVIL_PARTICLE_COLORS : PARTICLE_COLORS);
+    vibrate([50, 40, 90]);
+    if (selectedChar === "lavender") {
+      showerLeft = 12; showerTimer = 0; // ハートシャワー
+    } else if (selectedChar === "swordsman") {
+      freezeLeft = 3.5; // 時止め居合
+      slashFx(girlX, stageH() * 0.45, evil);
+    } else if (selectedChar === "oneesan") {
+      megaLeft = 6; // 超筋肉キャッチ
+      muscleWaveFx(girlX, stageH() - 34 - girlH() * 0.55);
+      shakeStage(8);
+    } else if (selectedChar === "gloomy") {
+      collectAllSpecial(); // 怨念回収
+      sndGrudge();
+    }
+    updateHud();
+  }
+  specialBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    activateSpecial();
+  });
+  // ドラッグ開始と競合しないよう、ボタン上のポインターはステージへ伝えない
+  specialBtn.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+
   /* ---------- flow ---------- */
   // アイテム効果・フィーバーを初期状態に戻す（muscleTimer は次の波動まで）
   function resetEffects(muscleTimer) {
     endFever(true);
     feverCooldown = 0;
     magnetLeft = 0; slowLeft = 0; doubleLeft = 0; barrierCount = 0;
+    specialGauge = 0; freezeLeft = 0; megaLeft = 0; showerLeft = 0; showerTimer = 0;
     muscleWaveTimer = muscleTimer; musclePullLeft = 0;
   }
   function resetResultPose() {
@@ -1777,6 +1896,10 @@
       else if (state === "ready" && menuScreen === "diff") startGame();
       else startGame();
     }
+    if (state === "playing" && (e.key === " " || e.key === "x" || e.key === "X")) {
+      e.preventDefault();
+      activateSpecial();
+    }
     if (e.key === "p" || e.key === "Escape") {
       if (state === "playing") setPaused(true);
       else if (state === "paused") setPaused(false);
@@ -1786,6 +1909,17 @@
 
   // アイテム効果・フィーバーのカウントダウン (paused時は進まない)
   function updateEffectTimers(dt) {
+    if (freezeLeft > 0) freezeLeft = Math.max(0, freezeLeft - dt);
+    if (megaLeft > 0) megaLeft = Math.max(0, megaLeft - dt);
+    if (showerLeft > 0) {
+      showerTimer -= dt;
+      if (showerTimer <= 0) {
+        var showerTypes = ["heart", "heart", "candy", "heart", "star", "candy"];
+        spawn(showerTypes[Math.floor(Math.random() * showerTypes.length)]);
+        showerLeft--;
+        showerTimer = 0.18;
+      }
+    }
     if (magnetLeft > 0) magnetLeft = Math.max(0, magnetLeft - dt);
     if (slowLeft > 0) slowLeft = Math.max(0, slowLeft - dt);
     if (doubleLeft > 0) doubleLeft = Math.max(0, doubleLeft - dt);
@@ -1814,6 +1948,7 @@
   }
 
   function updateSpawning(dt) {
+    if (freezeLeft > 0) return; // 時止め居合中は新規出現も止まる
     // spawn: gets busier over time, much busier in fever
     spawnTimer -= dt;
     if (spawnTimer <= 0) {
@@ -1826,6 +1961,7 @@
 
   // 落下・吸い寄せ・キャッチ／ミス判定
   function updateItems(dt) {
+    if (freezeLeft > 0) return; // 時止め居合: 落下・判定とも停止（キャラは動ける）
     var gTop = stageH() - 34 - girlH();
     var catchTop = gTop + girlH() * 0.04;
     var catchBottom = gTop + girlH() * 0.62;
@@ -1833,7 +1969,7 @@
     // 殺意版「破壊の筋肉」も範囲はそのまま、波動が本命）。
     // 邪悪ちび絵は表示幅が違うので、判定の広さは通常時と同等に補正する
     var catchHalf = girlW() * 0.40 * (evil ? charDef().evilChibiCatch : 1) *
-      (charDef().catchMult || 1);
+      (charDef().catchMult || 1) * (megaLeft > 0 ? 2.2 : 1);
     var groundY = stageH() - 46;
 
     var girlCenterX = girlX + girlW() * charDef().catchOffset;
