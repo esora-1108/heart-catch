@@ -244,21 +244,25 @@
   function sndSpecialReady() {
     if (!soundOn) return;
     playWhenRunning(function () {
-      seq([1046.5, 1318.51, 1567.98, 2093, 2637.02, 3135.96], 0.28, "triangle", 0.3, 0.055);
-      seq([2093, 2637.02, 3135.96, 4186.01], 0.22, "sine", 0.14, 0.07, 0.18);
-      tone(4186.01, 0.42, "sine", 0.16, 0.42);
+      seq([783.99, 1046.5, 1318.51, 1567.98, 2093, 2637.02, 3135.96], 0.34, "triangle", 0.42, 0.06);
+      seq([1567.98, 2093, 2637.02, 3135.96, 4186.01], 0.3, "square", 0.1, 0.07, 0.12);
+      tones([[1046.5, 0.55, "triangle", 0.34, 0.46], [1318.51, 0.55, "triangle", 0.3, 0.46],
+             [1567.98, 0.55, "triangle", 0.3, 0.46], [2093, 0.6, "sine", 0.28, 0.46],
+             [3135.96, 0.65, "sine", 0.22, 0.52], [4186.01, 0.7, "sine", 0.2, 0.58]]);
     });
   }
   /* 必殺技発動（キャラ共通）: 低音の衝撃→急上昇→和音で派手に */
   function sndSpecialActivate() {
     if (!soundOn) return;
     playWhenRunning(function () {
-    tones([[55, 0.65, "sine", 0.34], [82.41, 0.55, "sawtooth", 0.16],
-           [110, 0.5, "triangle", 0.18, 0.03]]);
-    seq([261.63, 392, 523.25, 783.99, 1046.5, 1567.98, 2093], 0.3, "sawtooth", 0.11, 0.045, 0.04);
-    seq([523.25, 659.25, 783.99, 1046.5], 0.55, "triangle", 0.2, 0.02, 0.36);
-    tones([[2093, 0.5, "sine", 0.12, 0.4], [2637.02, 0.45, "sine", 0.09, 0.46],
-           [3135.96, 0.55, "sine", 0.1, 0.52]]);
+    tones([[49, 0.85, "sine", 0.5], [73.42, 0.75, "sawtooth", 0.24],
+           [98, 0.7, "triangle", 0.3, 0.02], [146.83, 0.6, "square", 0.12, 0.04]]);
+    seq([196, 261.63, 392, 523.25, 783.99, 1046.5, 1567.98, 2093], 0.36, "sawtooth", 0.17, 0.05, 0.03);
+    seq([392, 523.25, 659.25, 783.99, 1046.5, 1318.51], 0.4, "triangle", 0.3, 0.055, 0.22);
+    tones([[523.25, 0.8, "triangle", 0.36, 0.58], [659.25, 0.8, "triangle", 0.32, 0.58],
+           [783.99, 0.8, "triangle", 0.32, 0.58], [1046.5, 0.85, "sine", 0.34, 0.58],
+           [1567.98, 0.8, "sine", 0.26, 0.64], [2093, 0.8, "sine", 0.24, 0.7],
+           [2637.02, 0.75, "sine", 0.2, 0.76], [3135.96, 0.85, "sine", 0.2, 0.82]]);
     });
   }
   function sndBarrier() { tones([[659.25, 0.2, "sine", 0.2], [987.77, 0.3, "sine", 0.18, 0.08]]); }
@@ -619,7 +623,7 @@
   function updateSpecialBtn() {
     var pct = Math.floor(specialGauge / SPECIAL_MAX * 100);
     specialGaugeFill.style.height = pct + "%";
-    specialBtnPct.textContent = pct + "%";
+    specialBtnPct.textContent = specialGauge >= SPECIAL_MAX ? "発動可！" : pct + "%";
     var ready = specialGauge >= SPECIAL_MAX;
     specialBtn.disabled = !ready;
     specialBtn.classList.toggle("ready", ready && state === "playing");
