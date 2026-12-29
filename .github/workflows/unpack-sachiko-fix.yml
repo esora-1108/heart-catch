@@ -1,0 +1,22 @@
+name: Unpack sachiko-fix
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack images and remove zip and workflow
+        run: |
+          mkdir -p assets/images
+          unzip -o sachiko-fix.zip -d assets/images
+          rm sachiko-fix.zip .github/workflows/unpack-sachiko-fix.yml
+          ls -l assets/images
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Unpack sachiko-fix images and remove zip/workflow"
+          git push
