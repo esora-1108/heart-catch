@@ -230,6 +230,25 @@
   }
   function sndFeverEnd() { seq([1567.98, 1318.51, 1046.5], 0.24, "triangle", 0.14, 0.1); }
   function sndPower() { seq([880, 1174.66, 1567.98, 2093], 0.24, "triangle", 0.2, 0.06); }
+  /* 必殺ゲージ満タン: キラキラ上昇するアルペジオ＋高音のきらめき */
+  function sndSpecialReady() {
+    if (!soundOn) return;
+    ensureAudio();
+    seq([1046.5, 1318.51, 1567.98, 2093, 2637.02, 3135.96], 0.28, "triangle", 0.2, 0.055);
+    seq([2093, 2637.02, 3135.96, 4186.01], 0.22, "sine", 0.09, 0.07, 0.18);
+    tone(4186.01, 0.42, "sine", 0.1, 0.42);
+  }
+  /* 必殺技発動（キャラ共通）: 低音の衝撃→急上昇→和音で派手に */
+  function sndSpecialActivate() {
+    if (!soundOn) return;
+    ensureAudio();
+    tones([[55, 0.65, "sine", 0.34], [82.41, 0.55, "sawtooth", 0.16],
+           [110, 0.5, "triangle", 0.18, 0.03]]);
+    seq([261.63, 392, 523.25, 783.99, 1046.5, 1567.98, 2093], 0.3, "sawtooth", 0.11, 0.045, 0.04);
+    seq([523.25, 659.25, 783.99, 1046.5], 0.55, "triangle", 0.2, 0.02, 0.36);
+    tones([[2093, 0.5, "sine", 0.12, 0.4], [2637.02, 0.45, "sine", 0.09, 0.46],
+           [3135.96, 0.55, "sine", 0.1, 0.52]]);
+  }
   function sndBarrier() { tones([[659.25, 0.2, "sine", 0.2], [987.77, 0.3, "sine", 0.18, 0.08]]); }
   function sndEvil() {
     seq([110, 116.54, 220, 233.08], 0.55, "sawtooth", 0.13, 0.09);
@@ -580,7 +599,7 @@
     var before = specialGauge;
     specialGauge = Math.min(SPECIAL_MAX, specialGauge + amount * (fever ? 0.5 : 1));
     if (before < SPECIAL_MAX && specialGauge >= SPECIAL_MAX) {
-      sndPower();
+      sndSpecialReady();
       floatText(stageW() / 2, stageH() * 0.34, "必殺技 OK！", "big");
       vibrate([30, 30, 60]);
     }
@@ -1578,10 +1597,6 @@
   }
 
   /* ---------- 必殺技 ---------- */
-  function sndSpecial() {
-    seq([523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98], 0.3, "triangle", 0.24, 0.07);
-    tones([[261.63, 0.5, "sawtooth", 0.06], [392, 0.5, "sawtooth", 0.05, 0.07]]);
-  }
   // 陰湿男子「怨念回収」: 画面のものを全部回収（雲も得点、アイテム効果も得る）
   function collectAllSpecial() {
     var targets = items.slice();
@@ -1612,7 +1627,7 @@
     ensureAudio();
     showFeverBanner("必殺技：" + def.specialName + "！");
     say(def.specialLine, 2400);
-    sndSpecial();
+    sndSpecialActivate();
     bounceGirl("catchBounce");
     burst(girlX, stageH() - 34 - girlH() * 0.7, 30, evil ? EVIL_PARTICLE_COLORS : PARTICLE_COLORS);
     vibrate([50, 40, 90]);
