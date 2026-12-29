@@ -192,7 +192,9 @@
   CHAR_ORDER.forEach(function (id) {
     var def = CHARACTERS[id];
     ["normal", "evil", "chibi", "evilChibi"].forEach(function (kind) {
-      def[kind] = "assets/images/" + id + "-" + kind.replace("evilChibi", "evil-chibi") + ".webp";
+      def[kind] = "assets/images/" + id + "-" + kind.replace("evilChibi", "evil-chibi") + ".webp" +
+        // 幸子は白背景版がキャッシュされている端末向けに透過版を確実に読ませる
+        (def.hidden ? "?v=20261230h" : "");
     });
     if (def.resultPoses) {
       def.guts = "assets/images/" + id + "-guts.webp";
