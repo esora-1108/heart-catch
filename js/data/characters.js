@@ -26,6 +26,9 @@
       catchOffset: 0,
       voicePrefix: "girl",
       skillName: "ハートブースト",
+      specialName: "ハートシャワー",
+      specialDesc: "ハート・キャンディ・星が12個降ってくる",
+      specialLine: "必殺！ハートシャワー！",
       skillDesc: "ハート・キャンディ・お星さまの得点が1.5倍",
       lines: {
         select: "よろしくね！",
@@ -65,6 +68,9 @@
       catchOffset: 0.06,
       voicePrefix: "zato",
       skillName: "仕込み刀・雲斬り",
+      specialName: "時止め居合",
+      specialDesc: "3.5秒、落ちてくるものが止まる",
+      specialLine: "必殺…時止め居合！",
       skillDesc: "雲に当たっても50%で斬って無効化＆+30点",
       lines: {
         select: "ふむ、わしが行く",
@@ -102,6 +108,9 @@
       catchOffset: 0,
       voicePrefix: "sister",
       skillName: "筋肉キャッチ",
+      specialName: "超筋肉キャッチ",
+      specialDesc: "6秒、範囲が超拡大＆雲も叩き落として得点",
+      specialLine: "必殺！超筋肉キャッチ！",
       skillDesc: "キャッチ範囲が1.5倍広い",
       lines: {
         select: "フッ…私を選ぶとは、見る目があるな",
@@ -140,6 +149,9 @@
       catchOffset: -0.02,
       voicePrefix: "boy",
       skillName: "アイテム引き寄せ体質",
+      specialName: "怨念回収",
+      specialDesc: "画面のものを全部回収する（雲も得点）",
+      specialLine: "ひ、必殺…怨念回収…！",
       skillDesc: "アイテムが出やすい（でも移動が少し遅い）",
       lines: {
         select: "ぼ、僕でいいの…？",
