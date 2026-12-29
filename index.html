@@ -183,8 +183,11 @@
       }
       #stage[data-state="ready"] #girl { display: none; }
       #stage[data-state="ended"] #girl {
-        width: clamp(146px, 40%, 196px);
-        bottom: clamp(340px, 52%, 470px);
+        width: clamp(112px, 31%, 142px);
+        bottom: clamp(438px, 58%, 560px);
+      }
+      @media (max-height: 690px) {
+        #stage[data-state="ended"] #girl { width: 92px; bottom: 402px; }
       }
       #girl img {
         display: block; width: 100%; height: auto;
@@ -279,7 +282,11 @@
         display: flex; flex-direction: column; align-items: center;
         padding: calc(18px + env(safe-area-inset-top, 0px)) 20px calc(20px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
         animation: overlayIn 0.3s ease-out;
+        overflow-y: auto;
+        touch-action: pan-y;
+        scrollbar-width: none;
       }
+      .overlay::-webkit-scrollbar { display: none; }
       @keyframes overlayIn { from { opacity: 0; } to { opacity: 1; } }
       .overlay.hidden { display: none; }
 
@@ -307,7 +314,7 @@
 
       /* ---------- character select ---------- */
       #charSelect {
-        flex: 1 1 auto; min-height: 0;
+        flex: 1 0 168px; min-height: 168px;
         width: 100%; max-width: 452px;
         display: flex; flex-direction: column;
         margin: 4px 0 10px;
@@ -386,6 +393,7 @@
       }
 
       .card {
+        flex: 0 0 auto;
         background: var(--card);
         border: 3px solid rgba(167, 139, 250, 0.55);
         border-radius: 26px;
@@ -393,6 +401,68 @@
         padding: 15px 18px 16px;
         width: 100%; max-width: 400px;
         text-align: center;
+      }
+
+      /* ---------- shared ranking (Supabase TOP5) ---------- */
+      .rankBox {
+        flex: 0 0 auto;
+        width: 100%; max-width: 400px;
+        background: var(--card);
+        border: 3px solid rgba(167, 139, 250, 0.55);
+        border-radius: 22px;
+        box-shadow: 0 14px 34px rgba(110, 80, 190, 0.24);
+        padding: 10px 14px 9px;
+        margin: 0 0 10px;
+      }
+      .rankBox.inCard {
+        max-width: none;
+        background: #f7f3ff;
+        border: 2px solid rgba(167, 139, 250, 0.4);
+        box-shadow: none;
+        margin: 0 0 12px;
+        text-align: left;
+      }
+      .rankTitle {
+        margin: 0 0 5px;
+        display: flex; align-items: center; justify-content: center; gap: 7px;
+        font-size: 15.5px; font-weight: 800; color: var(--ink);
+        letter-spacing: 0.04em;
+      }
+      .rankTitle svg { width: 19px; height: 19px; flex: 0 0 auto; }
+      .rankTitle .top5 { color: var(--pink); }
+      .rankList { margin: 0; padding: 0; list-style: none; }
+      .rankRow {
+        display: grid;
+        grid-template-columns: 27px minmax(0, 1fr) auto auto auto;
+        align-items: center; gap: 7px;
+        padding: 3.5px 6px;
+        border-radius: 11px;
+        font-size: 14px; font-weight: 700;
+      }
+      .rankRow + .rankRow { border-top: 1.5px dashed rgba(167, 139, 250, 0.28); }
+      .rankRow.me { background: #ffe4f1; box-shadow: inset 0 0 0 2px rgba(244, 114, 182, 0.55); }
+      .rankNum {
+        width: 24px; height: 24px; border-radius: 50%;
+        display: grid; place-items: center;
+        font-size: 13px; font-weight: 800; color: #fff;
+        background: #c4b5fd;
+      }
+      .rankRow:nth-child(1) .rankNum { background: radial-gradient(circle at 32% 28%, #fcd9a8, #f59e0b 72%); }
+      .rankRow:nth-child(2) .rankNum { background: radial-gradient(circle at 32% 28%, #f1f5f9, #94a3b8 72%); }
+      .rankRow:nth-child(3) .rankNum { background: radial-gradient(circle at 32% 28%, #fcd7b0, #d97706 72%); }
+      .rankName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+      .rankChar {
+        font-size: 11px; font-weight: 800; color: var(--ink-soft);
+        background: rgba(167, 139, 250, 0.16);
+        border-radius: 999px; padding: 2px 8px; white-space: nowrap;
+      }
+      .rankChar.swordsman { color: #3b4f9e; background: rgba(96, 130, 220, 0.16); }
+      .rankDate { font-size: 11.5px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
+      .rankScore { font-size: 16.5px; font-weight: 800; color: var(--pink); min-width: 52px; text-align: right; white-space: nowrap; }
+      .rankScore small { font-size: 11px; color: var(--ink-soft); }
+      .rankMsg {
+        margin: 0; padding: 7px 4px 8px; text-align: center;
+        font-size: 13.5px; font-weight: 700; color: var(--ink-soft);
       }
       .howto { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 0 0 14px; padding: 0; list-style: none; text-align: left; }
       .howto li { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 14.5px; white-space: nowrap; }
@@ -424,21 +494,65 @@
       .bigBtn:active { transform: translateY(5px); box-shadow: 0 1px 0 #db2777, 0 6px 14px rgba(219,39,119,0.3); }
       .bestLine { margin: 12px 0 0; font-size: 13px; font-weight: 700; color: var(--ink-soft); min-height: 18px; }
 
-      #endOverlay { justify-content: flex-end; background: rgba(90, 70, 150, 0.16); }
-      .endTitle { margin: 0; font-size: 30px; font-weight: 800; }
+      #endOverlay { justify-content: flex-start; background: rgba(90, 70, 150, 0.16); }
+      #endOverlay .card { margin-top: auto; }
+      .endHead {
+        display: flex; align-items: center; justify-content: center; gap: 16px;
+      }
+      .endHeadText { text-align: left; }
+      .endTitle { margin: 0; font-size: 25px; font-weight: 800; line-height: 1.2; }
       .rankBadge {
-        width: 86px; height: 86px; margin: 14px auto 4px;
+        flex: 0 0 auto;
+        width: 68px; height: 68px; margin: 0;
         border-radius: 50%;
         display: grid; place-items: center;
-        font-size: 46px; font-weight: 800; color: #fff;
+        font-size: 38px; font-weight: 800; color: #fff;
         background: radial-gradient(circle at 32% 28%, #fcd9a8, #f59e0b 70%);
         border: 4px solid #fff;
         box-shadow: 0 10px 26px rgba(245, 158, 11, 0.45);
       }
-      .finalScore { font-size: 52px; font-weight: 800; line-height: 1.1; color: var(--pink); }
-      .finalScore small { font-size: 20px; color: var(--ink-soft); }
-      .endComment { margin: 4px 0 14px; font-weight: 800; font-size: 17px; }
-      .statRow { display: flex; gap: 10px; margin: 0 0 18px; }
+      .finalScore { font-size: 46px; font-weight: 800; line-height: 1.12; color: var(--pink); }
+      .finalScore small { font-size: 19px; color: var(--ink-soft); }
+      .endComment { margin: 6px 0 11px; font-weight: 800; font-size: 16.5px; }
+      .statRow { display: flex; gap: 10px; margin: 0 0 12px; }
+
+      /* score registration */
+      .entryForm { margin: 0 0 4px; }
+      .entryRow { display: flex; gap: 8px; }
+      .entryRow input {
+        flex: 1 1 auto; min-width: 0; min-height: 48px;
+        font-family: inherit; font-size: 16px; font-weight: 700;
+        color: var(--ink);
+        background: #fff;
+        border: 2.5px solid rgba(167, 139, 250, 0.6);
+        border-radius: 999px;
+        padding: 10px 16px;
+        outline: none;
+        user-select: text; -webkit-user-select: text;
+        touch-action: manipulation;
+      }
+      .entryRow input::placeholder { color: #b3a3d9; }
+      .entryRow input:focus { border-color: var(--pink); box-shadow: 0 0 0 3px rgba(244, 114, 182, 0.25); }
+      .entryRow input:disabled { background: #f3efff; color: var(--ink-soft); }
+      .entryBtn {
+        flex: 0 0 auto; appearance: none; border: none; cursor: pointer;
+        font-family: inherit; font-size: 15.5px; font-weight: 800; letter-spacing: 0.03em;
+        color: #fff; white-space: nowrap;
+        background: linear-gradient(180deg, #c4b5fd, var(--lav-deep));
+        border-radius: 999px;
+        padding: 10px 18px; min-height: 48px;
+        box-shadow: 0 4px 0 #6d4fc4, 0 10px 20px rgba(109, 79, 196, 0.3);
+        transition: transform 0.08s, box-shadow 0.08s, opacity 0.15s;
+        touch-action: manipulation;
+      }
+      .entryBtn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #6d4fc4; }
+      .entryBtn:disabled { opacity: 0.55; cursor: default; }
+      .entryStatus { margin: 6px 0 8px; min-height: 19px; font-size: 13px; font-weight: 800; color: var(--ink-soft); }
+      .entryStatus.ok { color: #db2777; }
+      .entryStatus.ng { color: #b45309; }
+      .endBtns { display: flex; gap: 10px; }
+      .endBtns .bigBtn { flex: 1.35 1 0; font-size: 19px; min-height: 54px; padding: 13px 10px; }
+      .endBtns .ghostBtn { flex: 1 1 0; margin-top: 0; min-height: 54px; font-size: 15px; padding: 11px 8px; }
       .stat {
         flex: 1; background: #f3efff; border: 2px solid rgba(167,139,250,0.4);
         border-radius: 16px; padding: 9px 4px 7px;
@@ -530,6 +644,13 @@
             </button>
           </div>
         </div>
+        <div class="rankBox" aria-label="みんなのランキング トップ5">
+          <h2 class="rankTitle">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v2h3.5c0 4.2-2.6 6.8-5.7 7.3A6.5 6.5 0 0 1 13 15.6V18h3.2v3H7.8v-3H11v-2.4a6.5 6.5 0 0 1-2.8-3.3C5.1 11.8 2.5 9.2 2.5 5H6z" fill="#f59e0b"/><path d="M6 5H4.2c.2 2.7 1.6 4.4 3.4 5A11 11 0 0 1 6 5zm12 0c-.1 1.8-.6 3.5-1.6 5 1.8-.6 3.2-2.3 3.4-5z" fill="#fbbf24"/></svg>
+            みんなのランキング <span class="top5">TOP5</span>
+          </h2>
+          <div class="rankBody" id="titleRankBody"><p class="rankMsg">よみこみ中…</p></div>
+        </div>
         <div class="card">
           <p class="dragHint"><span class="arrows">◀ ▶</span> 指でドラッグして動かしてね</p>
           <ul class="howto">
@@ -554,17 +675,37 @@
       <!-- end -->
       <section class="overlay hidden" id="endOverlay">
         <div class="card">
-          <h2 class="endTitle">タイムアップ！</h2>
-          <div class="rankBadge" id="rankBadge">S</div>
-          <div class="finalScore"><span id="finalScore">0</span><small> 点</small></div>
+          <div class="endHead">
+            <div class="rankBadge" id="rankBadge">S</div>
+            <div class="endHeadText">
+              <h2 class="endTitle">タイムアップ！</h2>
+              <div class="finalScore"><span id="finalScore">0</span><small> 点</small></div>
+            </div>
+          </div>
           <p class="endComment" id="endComment"></p>
           <div class="statRow">
             <div class="stat"><div class="v" id="statCaught">0</div><div class="k">キャッチ数</div></div>
             <div class="stat"><div class="v" id="statCombo">0</div><div class="k">最大コンボ</div></div>
             <div class="stat"><div class="v" id="statBest">0</div><div class="k">ベスト</div></div>
           </div>
-          <button class="bigBtn" id="retryBtn" type="button">もういっかい！</button>
-          <button class="ghostBtn" id="changeCharBtn" type="button">キャラをかえる</button>
+          <form class="entryForm" id="entryForm">
+            <div class="entryRow">
+              <input id="entryName" type="text" maxlength="12" placeholder="なまえ（任意）" autocomplete="off" enterkeyhint="done" aria-label="ランキングにのせる名前（任意）" />
+              <button class="entryBtn" id="entryBtn" type="submit">ランキングに登録</button>
+            </div>
+            <p class="entryStatus" id="entryStatus" role="status"></p>
+          </form>
+          <div class="rankBox inCard" aria-label="みんなのランキング トップ5">
+            <h3 class="rankTitle">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v2h3.5c0 4.2-2.6 6.8-5.7 7.3A6.5 6.5 0 0 1 13 15.6V18h3.2v3H7.8v-3H11v-2.4a6.5 6.5 0 0 1-2.8-3.3C5.1 11.8 2.5 9.2 2.5 5H6z" fill="#f59e0b"/><path d="M6 5H4.2c.2 2.7 1.6 4.4 3.4 5A11 11 0 0 1 6 5zm12 0c-.1 1.8-.6 3.5-1.6 5 1.8-.6 3.2-2.3 3.4-5z" fill="#fbbf24"/></svg>
+              みんなのランキング <span class="top5">TOP5</span>
+            </h3>
+            <div class="rankBody" id="endRankBody"><p class="rankMsg">よみこみ中…</p></div>
+          </div>
+          <div class="endBtns">
+            <button class="bigBtn" id="retryBtn" type="button">もういっかい！</button>
+            <button class="ghostBtn" id="changeCharBtn" type="button">キャラをかえる</button>
+          </div>
         </div>
       </section>
     </main>
@@ -771,6 +912,178 @@
         var girlX = 0, targetX = 0, girlVel = 0;
         var speechTimer = null, missStreak = 0;
 
+        /* ---------- shared ranking TOP5 (Supabase REST) ---------- */
+        var SUPABASE_URL = "https://bkgltqhtuhlxpdpwmsnf.supabase.co";
+        var SUPABASE_KEY = "sb_publishable_hRuNWGcBi7FY-UyUCJgPHw_6p_dalDP";
+        var rankBodies = [
+          document.getElementById("titleRankBody"),
+          document.getElementById("endRankBody")
+        ];
+        var entryForm = document.getElementById("entryForm");
+        var entryName = document.getElementById("entryName");
+        var entryBtn = document.getElementById("entryBtn");
+        var entryStatus = document.getElementById("entryStatus");
+        var lastRankRows = null;
+        var rankReqSeq = 0;
+        var myEntryId = null;
+        var entrySending = false, entrySubmitted = false, entryGameSeq = 0;
+
+        function supabaseFetch(path, options) {
+          options = options || {};
+          options.headers = {
+            "apikey": SUPABASE_KEY,
+            "Authorization": "Bearer " + SUPABASE_KEY,
+            "Content-Type": "application/json"
+          };
+          if (options.prefer) options.headers["Prefer"] = options.prefer;
+          delete options.prefer;
+          var timer = null;
+          if (window.AbortController) {
+            var ctrl = new AbortController();
+            options.signal = ctrl.signal;
+            timer = setTimeout(function () { ctrl.abort(); }, 8000);
+          }
+          return fetch(SUPABASE_URL + path, options).then(function (res) {
+            if (timer) clearTimeout(timer);
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.json();
+          }, function (err) {
+            if (timer) clearTimeout(timer);
+            throw err;
+          });
+        }
+        function charShortName(value) {
+          if (value === "lavender" || value === "ラベンダーの子" || value === "ラベンダー") return "ラベンダー";
+          if (value === "swordsman" || value === "座頭市") return "座頭市";
+          return value ? String(value) : "—";
+        }
+        function rankDateText(value) {
+          var d = new Date(value);
+          if (isNaN(d.getTime())) return "";
+          return (d.getMonth() + 1) + "/" + d.getDate();
+        }
+        function renderRankings(rows) {
+          rankBodies.forEach(function (body) {
+            body.innerHTML = "";
+            if (!rows || rows.length === 0) {
+              var msg = document.createElement("p");
+              msg.className = "rankMsg";
+              msg.textContent = rows ? "まだ記録がないよ。1位をねらおう！" : "ランキングをよみこめなかったよ";
+              body.appendChild(msg);
+              return;
+            }
+            var list = document.createElement("ol");
+            list.className = "rankList";
+            rows.slice(0, 5).forEach(function (row, idx) {
+              var li = document.createElement("li");
+              li.className = "rankRow" + (myEntryId && row.id === myEntryId ? " me" : "");
+              var num = document.createElement("span");
+              num.className = "rankNum";
+              num.textContent = idx + 1;
+              var name = document.createElement("span");
+              name.className = "rankName";
+              name.textContent = row.name ? String(row.name) : "ななし";
+              name.title = name.textContent;
+              var chr = document.createElement("span");
+              var short = charShortName(row.character);
+              chr.className = "rankChar" + (short === "座頭市" ? " swordsman" : "");
+              chr.textContent = short;
+              var date = document.createElement("span");
+              date.className = "rankDate";
+              date.textContent = rankDateText(row.created_at);
+              var sc = document.createElement("span");
+              sc.className = "rankScore";
+              sc.textContent = (parseInt(row.score, 10) || 0) + " ";
+              var unit = document.createElement("small");
+              unit.textContent = "点";
+              sc.appendChild(unit);
+              li.appendChild(num);
+              li.appendChild(name);
+              li.appendChild(chr);
+              li.appendChild(date);
+              li.appendChild(sc);
+              list.appendChild(li);
+            });
+            body.appendChild(list);
+          });
+        }
+        function fetchRanking() {
+          var seq = ++rankReqSeq;
+          return supabaseFetch(
+            "/rest/v1/scores?select=id,name,score,character,created_at&order=score.desc,created_at.asc&limit=5",
+            { method: "GET" }
+          ).then(function (rows) {
+            if (!Array.isArray(rows)) rows = [];
+            if (seq === rankReqSeq) {
+              lastRankRows = rows;
+              renderRankings(rows);
+            }
+            return rows;
+          }).catch(function () {
+            // 通信失敗でもゲームは止めない。前に取れた表示があれば残す。
+            if (seq === rankReqSeq && !lastRankRows) renderRankings(null);
+            return null;
+          });
+        }
+        function resetEntry() {
+          entryGameSeq++;
+          entrySending = false;
+          entrySubmitted = false;
+          myEntryId = null;
+          entryName.disabled = false;
+          entryBtn.disabled = false;
+          entryBtn.textContent = "ランキングに登録";
+          entryStatus.textContent = "名前が空のままなら「ななし」で登録するよ";
+          entryStatus.className = "entryStatus";
+        }
+        entryForm.addEventListener("submit", function (e) {
+          e.preventDefault();
+          if (entrySending || entrySubmitted || state !== "ended") return;
+          var name = entryName.value.replace(/\s+/g, " ").trim().slice(0, 12) || "ななし";
+          var seq = entryGameSeq;
+          var finalScoreValue = score;
+          var charValue = selectedChar;
+          entrySending = true;
+          entryName.disabled = true;
+          entryBtn.disabled = true;
+          entryStatus.textContent = "登録中…";
+          entryStatus.className = "entryStatus";
+          supabaseFetch("/rest/v1/scores", {
+            method: "POST",
+            prefer: "return=representation",
+            body: JSON.stringify({ name: name, score: finalScoreValue, character: charValue })
+          }).then(function (rows) {
+            var insertedId = (Array.isArray(rows) && rows[0] && rows[0].id) || null;
+            if (seq === entryGameSeq) {
+              entrySending = false;
+              entrySubmitted = true;
+              myEntryId = insertedId;
+              entryBtn.textContent = "登録したよ！";
+              entryStatus.textContent = "登録したよ！";
+              entryStatus.className = "entryStatus ok";
+              ensureAudio();
+              tone(1318.51, 0.22, "triangle", 0.2);
+              tone(1760, 0.3, "triangle", 0.16, 0.09);
+            } else {
+              myEntryId = insertedId;
+            }
+            return fetchRanking().then(function (top) {
+              if (seq !== entryGameSeq || !top || !insertedId) return;
+              var inTop = top.some(function (r) { return r.id === insertedId; });
+              entryStatus.textContent = inTop
+                ? "TOP5入り！登録したよ！"
+                : "登録したよ！TOP5入りはならず…つぎがんばろう";
+            });
+          }).catch(function () {
+            if (seq !== entryGameSeq) { fetchRanking(); return; }
+            entrySending = false;
+            entryName.disabled = false;
+            entryBtn.disabled = false;
+            entryStatus.textContent = "登録できなかったよ。通信をたしかめて、もう一回ためしてね";
+            entryStatus.className = "entryStatus ng";
+          });
+        });
+
         function stageW() { return stage.clientWidth; }
         function stageH() { return stage.clientHeight; }
         function girlW() { return girl.offsetWidth; }
@@ -932,6 +1245,7 @@
         }
         function startGame() {
           ensureAudio();
+          resetEntry();
           clearItems();
           score = 0; combo = 0; maxCombo = 0; caught = 0; missStreak = 0;
           timeLeft = GAME_TIME; elapsed = 0; spawnTimer = 0.25; lastTickSec = GAME_TIME;
@@ -966,7 +1280,9 @@
           document.getElementById("statCombo").textContent = maxCombo;
           document.getElementById("statBest").textContent = best;
           bestLine.textContent = "ベストスコア：" + best + " 点";
+          fetchRanking();
           endOverlay.classList.remove("hidden");
+          endOverlay.scrollTop = endOverlay.scrollHeight;
           say(score >= 450 ? line("endGood") : line("endOk"), 1800);
           burst(stageW() / 2, stageH() * 0.42, 26);
           sndEnd();
@@ -993,6 +1309,7 @@
           pauseBtn.style.display = "none";
           girlX = targetX = stageW() / 2;
           speech.classList.remove("show");
+          fetchRanking();
         }
         document.getElementById("startBtn").addEventListener("click", startGame);
         document.getElementById("retryBtn").addEventListener("click", startGame);
@@ -1024,6 +1341,8 @@
 
         var keys = {};
         document.addEventListener("keydown", function (e) {
+          // 名前入力中はゲーム操作キーとして扱わない（Enterはフォーム送信）
+          if (e.target && e.target.closest && e.target.closest("input, textarea")) return;
           keys[e.key] = true;
           if (state === "ready" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
             ensureAudio();
@@ -1127,6 +1446,7 @@
         if (girlImg.complete) init();
         else girlImg.addEventListener("load", init);
         init();
+        fetchRanking();
         requestAnimationFrame(frame);
       })();
     </script>
