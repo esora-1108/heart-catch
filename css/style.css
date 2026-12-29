@@ -1746,3 +1746,13 @@ body {
   box-shadow: 0 16px 36px rgba(220,38,38,0.35), inset 0 0 0 2.5px rgba(245,158,11,0.8);
 }
 .charCard[data-char="sachiko"][aria-pressed="true"] .charName { background: #dc2626; }
+
+/* 幸子のキャッチ範囲リング（判定幅0.8×キャラ幅の通常2倍=160%／殺意3倍=240%） */
+#stage[data-char="sachiko"][data-state="playing"] #catchRange,
+#stage[data-char="sachiko"][data-state="paused"] #catchRange {
+  display: block; width: 160%;
+  border-color: rgba(220, 38, 38, 0.75);
+  background: radial-gradient(ellipse at center, rgba(245,158,11,0.04) 55%, rgba(220,38,38,0.14) 100%);
+}
+#stage[data-char="sachiko"].evil[data-state="playing"] #catchRange,
+#stage[data-char="sachiko"].evil[data-state="paused"] #catchRange { width: 240%; }
