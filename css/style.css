@@ -146,7 +146,6 @@ body {
   padding: 5px 14px 6px;
   font-weight: 800;
   box-shadow: 0 4px 14px rgba(120, 90, 200, 0.18);
-  backdrop-filter: blur(4px);
   white-space: nowrap;
 }
 #scorePill { font-size: 20px; line-height: 1.15; }
@@ -170,7 +169,7 @@ body {
   border: 1.5px solid rgba(167,139,250,0.45);
   overflow: hidden;
 }
-#timeBar { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--lav), var(--pink)); }
+#timeBar { height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--lav), var(--pink)); transform-origin: 0 50%; }
 .iconBtns { display: flex; gap: 6px; pointer-events: auto; }
 .iconBtn {
   width: 40px; height: 40px; min-height: 40px;
@@ -189,13 +188,13 @@ body {
 #girl {
   position: absolute;
   bottom: 34px;
-  left: 50%;
+  left: 0;
   /* in-game sprite is the 2-head chibi version (wider aspect than the title sprite) */
   width: clamp(158px, 43%, 220px);
   transform: translateX(-50%);
   z-index: 20;
   pointer-events: none;
-  will-change: left, transform;
+  will-change: transform;
   transition: width 0.45s ease, bottom 0.45s ease;
   --sprite: url("../assets/images/lavender-normal.webp");
   --shine-x: 50%;
@@ -532,7 +531,7 @@ body {
   pointer-events: none;
   will-change: transform;
 }
-.item svg { width: 100%; height: 100%; filter: drop-shadow(0 4px 6px rgba(110, 80, 190, 0.35)); }
+.item svg { width: 100%; height: 100%; }
 .item.cloudItem { width: 58px; height: 58px; }
 
 .floatText {
@@ -563,8 +562,6 @@ body {
 /* ---------- fever time (10コンボで発動) ---------- */
 #stage.fever {
   background: linear-gradient(160deg, #f9a8d4 0%, #fde68a 30%, #fbcfe8 55%, #c4b5fd 80%, #f9a8d4 100%);
-  background-size: 220% 220%;
-  animation: feverBg 2.4s ease-in-out infinite alternate;
 }
 #stage[data-char="swordsman"].fever {
   background: linear-gradient(160deg, #93c5fd 0%, #fde68a 32%, #fbcfe8 58%, #a5b4fc 82%, #93c5fd 100%);
@@ -584,7 +581,7 @@ body {
 }
 #stage.fever .twinkle { background: #fde047; animation-duration: 0.85s; }
 #stage.fever #girl img {
-  filter: drop-shadow(0 0 18px rgba(245, 158, 11, 0.85)) drop-shadow(0 10px 14px rgba(219, 39, 119, 0.35));
+  filter: drop-shadow(0 0 16px rgba(245, 158, 11, 0.85));
   animation-duration: 1s;
 }
 #feverGlow {
@@ -640,6 +637,7 @@ body {
   display: block; height: 100%; width: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, #f472b6, #db2777);
+  transform-origin: 0 50%;
 }
 .floatText.fever { font-size: 27px; color: #d97706; }
 .confetti {
@@ -1054,7 +1052,7 @@ body {
 .itemLegend .ico svg { width: 29px; height: 29px; }
 .item.powerItem { width: 56px; height: 56px; z-index: 16; }
 .item.powerItem svg {
-  filter: drop-shadow(0 0 9px rgba(251, 191, 36, 0.95)) drop-shadow(0 4px 6px rgba(110, 80, 190, 0.35));
+  filter: drop-shadow(0 0 9px rgba(251, 191, 36, 0.95));
   animation: powerPulse 0.65s ease-in-out infinite alternate;
 }
 @keyframes powerPulse { from { transform: scale(0.94); } to { transform: scale(1.08); } }
@@ -1074,7 +1072,7 @@ body {
   min-width: 104px;
 }
 .effectPill .eBarWrap { display: block; margin-top: 2px; height: 5px; border-radius: 999px; background: rgba(245, 158, 11, 0.22); overflow: hidden; }
-.effectPill .eBar { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #fbbf24, #f472b6); }
+.effectPill .eBar { display: block; height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #fbbf24, #f472b6); transform-origin: 0 50%; }
 #cooldownPill {
   display: none; margin-top: 6px;
   font-size: 12px; color: var(--ink-soft);
@@ -1166,7 +1164,6 @@ body {
   background:
     radial-gradient(ellipse 46% 62% at 50% 58%, rgba(220, 38, 38, 0.55), rgba(127, 29, 29, 0.28) 55%, rgba(0,0,0,0) 74%),
     radial-gradient(ellipse 34% 48% at 50% 78%, rgba(0, 0, 0, 0.55), rgba(0,0,0,0) 70%);
-  filter: blur(6px);
   transform-origin: 50% 88%;
 }
 #stage.evil #evilAura { display: block; animation: auraFlicker 0.55s ease-in-out infinite alternate; }
@@ -1186,11 +1183,10 @@ body {
 #stage.evil[data-char="gloomy"][data-state="paused"] #girl { width: clamp(136px, 37%, 190px); }
 #stage.evil[data-state="playing"] #girl img,
 #stage.evil[data-state="paused"] #girl img {
-  filter: drop-shadow(0 0 16px rgba(220, 38, 38, 0.9)) drop-shadow(0 10px 14px rgba(0,0,0,0.5));
+  filter: drop-shadow(0 0 16px rgba(220, 38, 38, 0.9));
 }
 #stage.evil.fever[data-state="playing"] #girl img {
-  filter: drop-shadow(0 0 18px rgba(245, 158, 11, 0.9)) drop-shadow(0 0 16px rgba(220, 38, 38, 0.85))
-    drop-shadow(0 10px 14px rgba(0,0,0,0.5));
+  filter: drop-shadow(0 0 18px rgba(239, 68, 68, 0.95));
 }
 #stage.evil[data-state="ended"] #girl img {
   filter: drop-shadow(0 0 18px rgba(220, 38, 38, 0.85)) drop-shadow(0 10px 16px rgba(0,0,0,0.55));
@@ -1229,7 +1225,7 @@ body {
 /* 怨念で戻ってくるアイテム: 赤紫に光って震える */
 .item.returningItem { z-index: 18; }
 .item.returningItem svg {
-  filter: drop-shadow(0 0 13px rgba(220, 38, 38, 0.95)) drop-shadow(0 0 6px rgba(168, 85, 247, 0.9));
+  filter: drop-shadow(0 0 10px rgba(220, 38, 38, 0.95));
   animation: grudgePulse 0.28s ease-in-out infinite alternate;
 }
 @keyframes grudgePulse {
@@ -1304,7 +1300,6 @@ body {
   background:
     radial-gradient(ellipse 48% 64% at 50% 58%, rgba(220, 38, 38, 0.62), rgba(127, 29, 29, 0.3) 55%, rgba(0,0,0,0) 74%),
     radial-gradient(ellipse 36% 50% at 50% 80%, rgba(0, 0, 0, 0.6), rgba(0,0,0,0) 70%);
-  filter: blur(6px);
   transform-origin: 50% 88%;
   transition: opacity 0.25s;
 }
@@ -1706,9 +1701,10 @@ body {
 }
 #stage[data-state="playing"] #specialBtn { display: flex; }
 #specialGaugeFill {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 0%; z-index: 0;
+  position: absolute; left: 0; right: 0; bottom: 0; height: 100%; z-index: 0;
   background: linear-gradient(180deg, #f59e0b, #db2777);
-  transition: height 0.18s ease-out; pointer-events: none;
+  transform: scaleY(0); transform-origin: 50% 100%;
+  transition: transform 0.18s ease-out; pointer-events: none;
 }
 #specialBtnName, #specialBtnPct {
   position: relative; z-index: 2; pointer-events: none; color: #fff;
@@ -1756,3 +1752,25 @@ body {
 }
 #stage[data-char="sachiko"].evil[data-state="playing"] #catchRange,
 #stage[data-char="sachiko"].evil[data-state="paused"] #catchRange { width: 240%; }
+
+/* ---------- 軽量化＋幸子演出 ---------- */
+.particle, .confetti, .floatText { will-change: transform, opacity; }
+.sachikoRing {
+  position: absolute; z-index: 29;
+  width: 150px; height: 150px;
+  border-radius: 50%;
+  border: 7px solid rgba(220, 38, 38, 0.9);
+  box-shadow: 0 0 0 4px rgba(255,255,255,0.75), inset 0 0 0 4px rgba(245,158,11,0.8);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.sachikoRing.gold { border-color: rgba(245, 158, 11, 0.95); }
+#stage[data-char="sachiko"] #girl img {
+  filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.75));
+}
+#stage[data-char="sachiko"].evil #girl img {
+  filter: drop-shadow(0 0 20px rgba(220, 38, 38, 0.95));
+}
+#stage[data-char="sachiko"].fever #girl img {
+  filter: drop-shadow(0 0 20px rgba(245, 158, 11, 0.95));
+}
