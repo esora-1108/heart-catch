@@ -298,39 +298,20 @@
     o.connect(f); f.connect(g); g.connect(masterGain);
     o.start(t); o.stop(t + dur + 0.02);
   }
-  /* 必殺ゲージ満タン: エネルギーが溜まる上昇スイープ→キーンと決め音 */
+  /* 必殺ゲージ満タン: キャラ声が主役、合成音は控えめな補助のキラッだけ */
   function sndSpecialReady() {
     if (!soundOn) return;
     playWhenRunning(function () {
-      // 低音から駆け上がるうねり（デチューンした2本で厚み）
-      sweepTone(70, 1400, 0.85, "sawtooth", 0.16, 0, 22, 300, 5200);
-      sweepTone(105, 2100, 0.85, "square", 0.07, 0, 27, 500, 7000);
-      sweepTone(35, 700, 0.85, "sine", 0.22, 0, 14, 200, 1600);
-      // 頂点でキーン: 高い倍音を長く響かせる決め音
-      [2093, 3135.96, 4186].forEach(function (fq, i) {
-        tone(fq, 1.0 - i * 0.18, "sine", 0.16 - i * 0.035, 0.85);
-      });
-      noiseHit(0.55, 0.1, 0.85, "highpass", 7500, 0.5);
-      drumHit(0.4, 0.85, 160, 45, 0.5);
+      tone(1567.98, 0.35, "sine", 0.05, 0);
+      tone(2093, 0.45, "sine", 0.04, 0.07);
     });
   }
-  /* 必殺技発動: ためたエネルギーの解放＝爆発＋下降スイープ＋衝撃 */
+  /* 必殺技発動: キャラの叫びが主役、合成音は小さな衝撃だけ */
   function sndSpecialActivate() {
     if (!soundOn) return;
     playWhenRunning(function () {
-      // 解放の瞬間: 爆発ノイズ＋超低音の衝撃
-      drumHit(0.95, 0, 150, 26, 1.25);
-      drumHit(0.55, 0.02, 100, 32, 0.95);
-      noiseHit(0.9, 0.55, 0, "lowpass", 500, 0.6);
-      noiseHit(0.35, 0.32, 0, "bandpass", 1100, 0.5);
-      // エネルギーが放たれる下降スイープ
-      sweepTone(2400, 90, 0.75, "sawtooth", 0.18, 0, 30, 8000, 250);
-      sweepTone(3600, 140, 0.65, "square", 0.08, 0.02, 36, 9000, 400);
-      // 衝撃の余韻: 金属的な響き
-      [1567.98, 2349.3, 3521.6].forEach(function (fq, i) {
-        tone(fq, 0.85 - i * 0.15, "sine", 0.1 - i * 0.02, 0.03);
-      });
-      drumHit(0.5, 0.28, 110, 30, 0.9);
+      drumHit(0.25, 0, 120, 40, 0.5);
+      noiseHit(0.12, 0.2, 0, "lowpass", 600, 0.3);
     });
   }
   function sndBarrier() { tones([[659.25, 0.2, "sine", 0.2], [987.77, 0.3, "sine", 0.18, 0.08]]); }
@@ -684,6 +665,7 @@
     specialGauge = Math.min(SPECIAL_MAX, specialGauge + amount * (fever ? 0.5 : 1));
     if (before < SPECIAL_MAX && specialGauge >= SPECIAL_MAX) {
       sndSpecialReady();
+      playVoice("special-ready");
       floatText(stageW() / 2, stageH() * 0.34, "必殺技 OK！", "big");
       vibrate([30, 30, 60]);
     }
@@ -1710,7 +1692,7 @@
     var def = charDef();
     ensureAudio();
     showFeverBanner("必殺技：" + def.specialName + "！");
-    say(def.specialLine, 2400);
+    say(def.specialLine, 2400, null, "special");
     sndSpecialActivate();
     bounceGirl("catchBounce");
     burst(girlX, stageH() - 34 - girlH() * 0.7, 30, evil ? EVIL_PARTICLE_COLORS : PARTICLE_COLORS);
