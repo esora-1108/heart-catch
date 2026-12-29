@@ -1691,3 +1691,36 @@ body {
 #stage[data-char="gloomy"][data-state="ended"].resultHidden #girl {
   width: clamp(122px, min(39%, 27dvh), 202px);
 }
+
+/* ---------- 必殺技ボタン ---------- */
+#specialBtn {
+  position: absolute; right: 12px; bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  width: 92px; height: 92px; border-radius: 50%;
+  border: 3px solid rgba(255,255,255,0.9);
+  background: rgba(76, 29, 149, 0.72);
+  color: #fff; cursor: pointer; overflow: hidden;
+  display: none; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  font-family: inherit; font-weight: 800; z-index: 35;
+  box-shadow: 0 8px 22px rgba(76,29,149,0.35);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+#stage[data-state="playing"] #specialBtn { display: flex; }
+#specialGaugeFill {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+  background: linear-gradient(180deg, #fde047, #f472b6);
+  transition: height 0.18s ease-out; pointer-events: none;
+}
+#specialBtnLabel, #specialBtnName, #specialBtnPct { position: relative; pointer-events: none; text-shadow: 0 1px 4px rgba(76,29,149,0.65); }
+#specialBtnLabel { font-size: 15px; letter-spacing: 0.08em; }
+#specialBtnName { font-size: 10px; line-height: 1.15; padding: 0 6px; text-align: center; }
+#specialBtnPct { font-size: 11px; opacity: 0.95; }
+#specialBtn:disabled { cursor: default; filter: saturate(0.75); }
+#specialBtn.ready { animation: specialReady 0.55s ease-in-out infinite alternate; border-color: #fde047; }
+#specialBtn.ready #specialBtnPct { display: none; }
+#specialBtn:active:not(:disabled) { transform: scale(0.93); }
+@keyframes specialReady {
+  from { transform: scale(1); box-shadow: 0 0 0 0 rgba(253,224,71,0.75), 0 8px 22px rgba(76,29,149,0.35); }
+  to { transform: scale(1.08); box-shadow: 0 0 0 12px rgba(253,224,71,0), 0 8px 26px rgba(244,114,182,0.55); }
+}
+#stage.evil #specialGaugeFill { background: linear-gradient(180deg, #f87171, #7f1d1d); }
+@media (prefers-reduced-motion: reduce) { #specialBtn.ready { animation: none; } }
