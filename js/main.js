@@ -38,9 +38,6 @@
       img.src = src;
     });
   }
-  function scheduleIdlePreload(srcs) {
-    scheduleIdle(function () { preloadImages(srcs); });
-  }
   // エフェクト用要素をステージに置く／アニメーション終了で消す
   function fxEl(className, x, y) {
     var el = makeEl("div", className);
@@ -353,10 +350,6 @@
     });
   }
   function preloadVoices(charId) { preloadVoiceKinds(charId, VOICE_KINDS); }
-  // 残りのボイスは初期表示を邪魔しないようアイドル時に読み込む
-  function scheduleIdleVoices(charId) {
-    scheduleIdle(function () { preloadVoices(charId); });
-  }
   function playVoice(kind) {
     if (!soundOn || !kind) return false;
     // 殺意フォーム時は「痛ってぇ！」以外すべて奇声に差し替える
@@ -413,19 +406,22 @@
   var CHAR_ORDER = HC_DATA.CHAR_ORDER;
   var selectedChar = "lavender";
   var evil = false; // 殺意の波動に目覚めた（邪悪）フォームかどうか
-  /* 隠しキャラ「ラスボス幸子」: キャラ選択画面で通常4キャラ全員を選択し、
-     殺意フォームも全員分やると出現する。進捗は localStorage に保存。 */
+  /* 隠しキャラ（hidden: true）: キャラ選択画面で通常キャラ全員を選択し、
+     殺意フォームも全員分やると出現する。進捗は localStorage に保存
+     （保存キーは既存ユーザーの進捗互換のため heartCatchSachiko のまま）。 */
   var BASE_CHAR_ORDER = CHAR_ORDER.filter(function (id) { return !CHARACTERS[id].hidden; });
-  var sachikoUnlock = { normal: [], evil: [], unlocked: false };
+  var HIDDEN_CHAR_ID = CHAR_ORDER.filter(function (id) { return CHARACTERS[id].hidden; })[0];
+  var hiddenUnlock = { normal: [], evil: [], unlocked: false };
   try {
     var savedUnlock = JSON.parse(localStorage.getItem("heartCatchSachiko") || "null");
-    if (savedUnlock) sachikoUnlock = savedUnlock;
+    if (savedUnlock) hiddenUnlock = savedUnlock;
   } catch (err) {}
-  function saveSachikoUnlock() {
-    try { localStorage.setItem("heartCatchSachiko", JSON.stringify(sachikoUnlock)); } catch (err) {}
+  function saveHiddenUnlock() {
+    try { localStorage.setItem("heartCatchSachiko", JSON.stringify(hiddenUnlock)); } catch (err) {}
   }
+  function isHiddenLocked(id) { return CHARACTERS[id].hidden && !hiddenUnlock.unlocked; }
   function visibleCharOrder() {
-    return CHAR_ORDER.filter(function (id) { return !CHARACTERS[id].hidden || sachikoUnlock.unlocked; });
+    return CHAR_ORDER.filter(function (id) { return !isHiddenLocked(id); });
   }
   function charDef() { return CHARACTERS[selectedChar]; }
   function line(key) { return charDef().lines[key]; }
@@ -454,9 +450,9 @@
     titleImg.alt = "";
     titleImg.draggable = false;
     titleImg.src = def.chibi;
-    if (def.hidden && !sachikoUnlock.unlocked) titleImg.style.display = "none";
+    if (isHiddenLocked(id)) titleImg.style.display = "none";
     titleChars.appendChild(titleImg);
-    titleCharImgs.push(titleImg);
+    titleCharImgs.push({ id: id, img: titleImg });
 
     var card = makeEl("button", "charCard");
     card.type = "button";
@@ -475,9 +471,9 @@
     badge.innerHTML = CHECK_SVG;
     var name = makeEl("span", "charName" + (def.name.length >= 7 ? " long" : ""), def.name);
     appendAll(card, [img, badge, name]);
-    if (def.hidden && !sachikoUnlock.unlocked) card.style.display = "none";
+    if (isHiddenLocked(id)) card.style.display = "none";
     charRow.appendChild(card);
-    charCards.push(card);
+    charCards.push({ id: id, card: card, img: img, name: name });
   });
   // kind: "normal" (select/result) | "chibi" (playing)
   //       | "guts" / "down" (result pose by score。専用絵が無いキャラは通常ポーズ)
@@ -495,12 +491,15 @@
     girl.style.setProperty("--sprite", 'url("' + src + '")');
   }
   var evilBannerTimer = null;
-  /* 変身演出: 赤黒いフラッシュ＋バナー＋赤い粒子＋低い音 */
-  function transformFx() {
-    evilBanner.textContent = "殺意の波動に目覚めた！";
+  function showEvilBanner(text, ms) {
+    evilBanner.textContent = text;
     restartClass(evilBanner, "show");
     if (evilBannerTimer) clearTimeout(evilBannerTimer);
-    evilBannerTimer = setTimeout(function () { evilBanner.classList.remove("show"); }, 1750);
+    evilBannerTimer = setTimeout(function () { evilBanner.classList.remove("show"); }, ms);
+  }
+  /* 変身演出: 赤黒いフラッシュ＋バナー＋赤い粒子＋低い音 */
+  function transformFx() {
+    showEvilBanner("殺意の波動に目覚めた！", 1750);
     evilFlash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, easing: "ease-out" });
     sndEvil();
     vibrate([40, 30, 90]);
@@ -513,15 +512,15 @@
     }
   }
   function updateCharCards(id) {
-    charCards.forEach(function (card) {
-      var cid = card.getAttribute("data-char");
-      var on = cid === id;
-      var def = CHARACTERS[cid];
+    charCards.forEach(function (entry) {
+      var card = entry.card;
+      var on = entry.id === id;
+      var def = CHARACTERS[entry.id];
       card.setAttribute("aria-pressed", on ? "true" : "false");
       card.classList.toggle("evil", on && evil);
-      card.querySelector("img").src = on && evil ? def.evil : def.normal;
-      if (on && evil) card.querySelector(".charName").innerHTML = "殺意<br>" + def.name;
-      else card.querySelector(".charName").textContent = def.name;
+      entry.img.src = on && evil ? def.evil : def.normal;
+      if (on && evil) entry.name.innerHTML = "殺意<br>" + def.name;
+      else entry.name.textContent = def.name;
       card.setAttribute("aria-label", on && evil
         ? "殺意の波動に目覚めた" + def.name + "（もう一度タップで戻る）。スキル：" + def.evilSkillName + "。" + def.evilSkillDesc
         : def.name + "をえらぶ。スキル：" + def.skillName + "。" + def.skillDesc +
@@ -547,10 +546,9 @@
     if (evil) previewName.innerHTML = evilNameHTML(def.name);
     else previewName.textContent = def.name;
     // タイトル画面のちびキャラと、難易度画面の選択中キャラ表示も合わせる
-    titleCharImgs.forEach(function (img) {
-      var cid = img.getAttribute("data-char");
-      var src = cid === id && evil ? CHARACTERS[cid].evilChibi : CHARACTERS[cid].chibi;
-      if (img.getAttribute("src") !== src) img.src = src;
+    titleCharImgs.forEach(function (entry) {
+      var src = entry.id === id && evil ? CHARACTERS[entry.id].evilChibi : CHARACTERS[entry.id].chibi;
+      if (entry.img.getAttribute("src") !== src) entry.img.src = src;
     });
     var diffSrc = evil ? def.evilChibi : def.chibi;
     if (diffCharImg.getAttribute("src") !== diffSrc) diffCharImg.src = diffSrc;
@@ -569,8 +567,8 @@
     stage.classList.toggle("evil", evil);
     updateCharCards(id);
     if (pop) {
-      var card = charCards[CHAR_ORDER.indexOf(id)];
-      if (card) restartClass(card, "pop");
+      var entry = charCards.filter(function (e) { return e.id === id; })[0];
+      if (entry) restartClass(entry.card, "pop");
     }
     setSprite(state === "playing" || state === "paused" ? "chibi" : "normal");
     updateSkillBar(id);
@@ -578,26 +576,23 @@
     if (pop) restartClass(previewInner, "pop");
     // 選んだキャラの絵とボイスを先読みしておく（残りはアイドル時）
     preloadImages(charImageSrcs(CHARACTERS[id], ["chibi", "evil", "evilChibi"]));
-    scheduleIdlePreload(charImageSrcs(CHARACTERS[id], ["guts", "down"]));
+    scheduleIdle(function () { preloadImages(charImageSrcs(CHARACTERS[id], ["guts", "down"])); });
     preloadVoiceKinds(id, ["start"]);
-    scheduleIdleVoices(id);
+    scheduleIdle(function () { preloadVoices(id); });
   }
-  function revealSachiko() {
-    sachikoUnlock.unlocked = true;
-    saveSachikoUnlock();
-    charCards.forEach(function (card) {
-      if (card.getAttribute("data-char") === "sachiko") {
-        card.style.display = "";
-        restartClass(card, "pop");
+  function revealHiddenChar() {
+    hiddenUnlock.unlocked = true;
+    saveHiddenUnlock();
+    charCards.forEach(function (entry) {
+      if (entry.id === HIDDEN_CHAR_ID) {
+        entry.card.style.display = "";
+        restartClass(entry.card, "pop");
       }
     });
-    titleCharImgs.forEach(function (img) {
-      if (img.getAttribute("data-char") === "sachiko") img.style.display = "";
+    titleCharImgs.forEach(function (entry) {
+      if (entry.id === HIDDEN_CHAR_ID) entry.img.style.display = "";
     });
-    evilBanner.textContent = "隠しキャラ「ラスボス幸子」出現！";
-    restartClass(evilBanner, "show");
-    if (evilBannerTimer) clearTimeout(evilBannerTimer);
-    evilBannerTimer = setTimeout(function () { evilBanner.classList.remove("show"); }, 2400);
+    showEvilBanner("隠しキャラ「" + CHARACTERS[HIDDEN_CHAR_ID].name + "」出現！", 2400);
     evilFlash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 800, easing: "ease-out" });
     sndSpecialReady();
     vibrate([60, 40, 60, 40, 120]);
@@ -605,22 +600,23 @@
     burst(sr.width / 2, sr.height * 0.35, 46,
       ["#dc2626", "#f59e0b", "#ffffff", "#f472b6"],
       { sizeSpread: 14, distBase: 60, distSpread: 120, lift: 50, durBase: 700, durSpread: 400 });
-    selectChar("sachiko", true);
+    selectChar(HIDDEN_CHAR_ID, true);
     playVoice("start");
   }
   function recordCharSelect(id) {
-    if (sachikoUnlock.unlocked || BASE_CHAR_ORDER.indexOf(id) < 0) return false;
-    var list = evil ? sachikoUnlock.evil : sachikoUnlock.normal;
+    if (hiddenUnlock.unlocked || BASE_CHAR_ORDER.indexOf(id) < 0) return false;
+    var list = evil ? hiddenUnlock.evil : hiddenUnlock.normal;
     if (list.indexOf(id) < 0) list.push(id);
-    saveSachikoUnlock();
+    saveHiddenUnlock();
     return BASE_CHAR_ORDER.every(function (cid) {
-      return sachikoUnlock.normal.indexOf(cid) >= 0 && sachikoUnlock.evil.indexOf(cid) >= 0;
+      return hiddenUnlock.normal.indexOf(cid) >= 0 && hiddenUnlock.evil.indexOf(cid) >= 0;
     });
   }
-  charCards.forEach(function (card) {
+  charCards.forEach(function (entry) {
+    var card = entry.card;
     card.addEventListener("click", function () {
       ensureAudio();
-      var id = card.getAttribute("data-char");
+      var id = entry.id;
       // 選択中のキャラをもう一度タップ → 殺意の波動に目覚める（もう一度で戻る）
       if (id === selectedChar) {
         evil = !evil;
@@ -629,7 +625,7 @@
       } else {
         selectChar(id, true);
       }
-      if (recordCharSelect(id)) { revealSachiko(); return; }
+      if (recordCharSelect(id)) { revealHiddenChar(); return; }
       // 選択した瞬間にそのキャラの声でしゃべる（start音声）。
       // 連続タップ時は playVoice が前の再生を止めて切り替える。
       // 音オフ時は playVoice 側で鳴らさない。
@@ -673,7 +669,7 @@
   var spawnsSincePower = 0;
   var items = [];
   var girlX = 0, targetX = 0, girlVel = 0;
-  var speechTimer = null, missStreak = 0;
+  var speechTimer = null;
   /* フィーバータイム: 10コンボで発動、8秒間 得点2倍・出現率アップ・雲なし。
      フィーバー中は落としてもコンボが途切れない。20/30…コンボで+4秒延長できるが、
      1回のフィーバーは合計12秒まで（上限）。終了後は10秒クールダウンで再発動しない。 */
@@ -979,7 +975,7 @@
           "破壊の筋肉 波動まで" + Math.ceil(muscleWaveTimer) + "秒") : null,
         musclePullLeft > 0 ? 1 : 1 - muscleWaveTimer / MUSCLE_WAVE_INTERVAL],
       ["mega", megaLeft > 0 ? "超筋肉キャッチ " + Math.ceil(megaLeft) + "秒" : null, megaLeft / 6],
-      ["shower", showerLeft > 0 ? (selectedChar === "sachiko" ? "鳳凰乱舞" : "ハートシャワー") + " のこり" + showerLeft + "個" : null, showerLeft / showerTotal]
+      ["shower", showerLeft > 0 ? charDef().specialNameBtn.replace("\n", "") + " のこり" + showerLeft + "個" : null, showerLeft / showerTotal]
     ].forEach(function (pill) { setEffectPill(pill[0], pill[1], pill[2]); });
     updateSpecialBtn();
     girl.classList.toggle("shieldOn", barrierCount > 0 && state === "playing");
@@ -1337,11 +1333,7 @@
     confettiTimer = 0;
     stage.classList.add("fever");
     // 画面に残っているいたずら雲はハートに変身（フィーバー中は減点なし）
-    items.forEach(function (it) {
-      if (it.type !== "cloud") return;
-      turnIntoHeart(it);
-      burst(it.x, it.y, 10);
-    });
+    turnCloudsIntoHearts(function (it) { burst(it.x, it.y, 10); });
     showFeverBanner("フィーバータイム！");
     say(line("fever"), 2500, null, "fever");
     sndFever();
@@ -1476,17 +1468,28 @@
     it.el.style.transform =
       "translate(" + (x - it.size / 2) + "px," + (it.y - it.size / 2) + "px) rotate(" + it.rot + "deg)";
   }
-  // いたずら雲をハートに変える（フィーバー発動・真・居合で共用）
+  // いたずら雲をハートに変える（真・居合で単体、turnCloudsIntoHearts で一括）
   function turnIntoHeart(it) {
     it.type = "heart";
     it.size = 46;
     it.el.className = "item";
     it.el.innerHTML = ART.heart;
   }
+  /* 画面上の雲を全部ハートに変える。onTurn(it) でキャラ別の演出を足し、
+     変えた個数を返す（フィーバー発動・一閃・鳳凰乱舞で共用）。 */
+  function turnCloudsIntoHearts(onTurn) {
+    var turned = 0;
+    items.forEach(function (it) {
+      if (it.type !== "cloud") return;
+      if (onTurn) onTurn(it);
+      turnIntoHeart(it);
+      turned++;
+    });
+    return turned;
+  }
   // キャッチ成功の共通処理（コンボ・最大コンボ・キャッチ数）
   function registerCatch() {
     combo++;
-    missStreak = 0;
     if (combo > maxCombo) maxCombo = combo;
     caught++;
   }
@@ -1610,17 +1613,18 @@
       }
     } else if ((megaLeft > 0 || hasEvilSkill("phoenix")) && !fever) {
       // 超筋肉キャッチ中／殺意幸子の巨大衣装: 雲も叩き落として得点、コンボも続く
+      var phoenix = hasEvilSkill("phoenix");
       registerCatch();
       var feverStartedM = checkFeverTrigger();
       var smashPts = Math.round(20 * scoreMult());
       score += smashPts;
       burst(cx, cy, 24);
-      floatText(cx, cy - 22, (hasEvilSkill("phoenix") ? "衣装で受け止めた！ +" : "叩き落とし！ +") + smashPts, "big");
+      floatText(cx, cy - 22, (phoenix ? "衣装で受け止めた！ +" : "叩き落とし！ +") + smashPts, "big");
       bounceGirl("catchBounce");
       sndExplosion();
       shakeStage(5);
       sayUnlessMilestone(feverStartedM, function () {
-        say(hasEvilSkill("phoenix") ? "ふふ、雲も衣装の飾りよ" : "フッ、雲など効かん！", 1100);
+        say(phoenix ? "ふふ、雲も衣装の飾りよ" : "フッ、雲など効かん！", 1100);
       });
       vibrate(35);
     } else if (selectedChar === "swordsman" && !fever && (evil || Math.random() < 0.5)) {
@@ -1699,34 +1703,21 @@
     if (fever) return false; // フィーバー中は落としてもコンボが途切れない
     if (combo >= 5) say(line("miss"), 1100);
     combo = 0;
-    missStreak++;
     updateHud();
     return false;
   }
 
   /* ---------- 必殺技 ---------- */
-  // 陰湿男子「怨念回収」: 画面のものを全部回収（雲も得点、アイテム効果も得る）
-  function collectAllSpecial() {
-    suppressSpecialGain = true; // 回収分ではゲージを再充填しない
-    var got = collectMany(items.slice(), charDef().scoreMult || 1);
-    suppressSpecialGain = false;
-    score += got.total;
-    floatText(stageW() / 2, stageH() * 0.42,
-      "怨念回収！" + (got.total > 0 ? " +" + got.total : "") + (got.gotPower ? " アイテムも！" : ""), "evil");
-  }
+  function startShower(count) { showerLeft = showerTotal = count; showerTimer = 0; }
   /* キャラ別必殺技の効果（共通演出は activateSpecial 側） */
   var SPECIAL_ACTIONS = {
     // ラベンダー「ハートシャワー」: 良いものが12個降ってくる
-    lavender: function () { showerLeft = showerTotal = 12; showerTimer = 0; },
+    lavender: function () { startShower(12); },
     // 座頭市「一閃・雲斬り」: 画面上の雲を全部斬ってハートに変える（得点はキャッチ時）
     swordsman: function () {
-      var slashed = 0;
-      items.forEach(function (it) {
-        if (it.type !== "cloud") return;
+      var slashed = turnCloudsIntoHearts(function (it) {
         slashFx(it.x, it.y, evil);
         burst(it.x, it.y, 16, particleColors());
-        turnIntoHeart(it);
-        slashed++;
       });
       slashFx(girlX, stageH() * 0.45, evil);
       sndIaido();
@@ -1739,22 +1730,22 @@
       muscleWaveFx(girlX, girlFxY(0.55));
       shakeStage(8);
     },
-    // 陰湿男子「怨念回収」: 画面のものを全部回収
+    // 陰湿男子「怨念回収」: 画面のものを全部回収（雲も得点、アイテム効果も得る）
     gloomy: function () {
-      collectAllSpecial();
+      suppressSpecialGain = true; // 回収分ではゲージを再充填しない
+      var got = collectMany(items.slice(), charDef().scoreMult || 1);
+      suppressSpecialGain = false;
+      score += got.total;
+      floatText(stageW() / 2, stageH() * 0.42,
+        "怨念回収！" + (got.total > 0 ? " +" + got.total : "") + (got.gotPower ? " アイテムも！" : ""), "evil");
       sndGrudge();
     },
     // ラスボス幸子「紅白・鳳凰乱舞」: 雲を全部ハート化＋ハート大量シャワー
     sachiko: function () {
-      var turned = 0;
-      items.forEach(function (it) {
-        if (it.type !== "cloud") return;
+      var turned = turnCloudsIntoHearts(function (it) {
         burst(it.x, it.y, 18, ["#dc2626", "#f59e0b", "#ffffff"]);
-        turnIntoHeart(it);
-        turned++;
       });
-      showerLeft = showerTotal = 18;
-      showerTimer = 0;
+      startShower(18);
       shakeStage(7);
       floatText(stageW() / 2, stageH() * 0.42,
         "紅白・鳳凰乱舞！" + (turned > 0 ? " 雲" + turned + "個がハートに！" : ""), "big");
@@ -1814,7 +1805,7 @@
     spawnsSincePower = 0;
     gameDiff = selectedDiff;
     totalTime = diffDef().time;
-    score = 0; combo = 0; maxCombo = 0; caught = 0; missStreak = 0;
+    score = 0; combo = 0; maxCombo = 0; caught = 0;
     timeLeft = totalTime; elapsed = 0; spawnTimer = 0.25; lastTickSec = totalTime;
     girlX = targetX = stageW() / 2;
     resetResultPose();
@@ -1902,7 +1893,7 @@
     resetResultPose();
     setSprite("normal");
     setState("ready");
-    score = 0; combo = 0; maxCombo = 0; caught = 0; missStreak = 0;
+    score = 0; combo = 0; maxCombo = 0; caught = 0;
     totalTime = DIFFS[selectedDiff].time;
     timeLeft = totalTime; elapsed = 0; lastTickSec = totalTime;
     updateHud();
