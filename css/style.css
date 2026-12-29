@@ -1706,11 +1706,16 @@ body {
 }
 #stage[data-state="playing"] #specialBtn { display: flex; }
 #specialGaugeFill {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
-  background: linear-gradient(180deg, #fde047, #f472b6);
+  position: absolute; left: 0; right: 0; bottom: 0; height: 0%; z-index: 0;
+  background: linear-gradient(180deg, #f59e0b, #db2777);
   transition: height 0.18s ease-out; pointer-events: none;
 }
-#specialBtnName, #specialBtnPct { position: relative; pointer-events: none; text-shadow: 0 1px 4px rgba(76,29,149,0.65); }
+#specialBtnName, #specialBtnPct {
+  position: relative; z-index: 2; pointer-events: none; color: #fff;
+  text-shadow: 0 0 5px rgba(59,7,100,0.95), 0 2px 2px rgba(59,7,100,0.95),
+    1px 0 2px rgba(59,7,100,0.9), -1px 0 2px rgba(59,7,100,0.9),
+    0 -1px 2px rgba(59,7,100,0.9);
+}
 #specialBtnName { font-size: 17px; line-height: 1.2; letter-spacing: 0.02em; padding: 0 4px; text-align: center; white-space: pre-line; }
 #specialBtnPct { font-size: 12px; opacity: 0.95; }
 #specialBtn:disabled { cursor: default; filter: saturate(0.75); }
