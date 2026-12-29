@@ -247,6 +247,7 @@
   /* ---------- sound ---------- */
   var audioCtx = null, masterGain = null, soundOn = true;
   function ensureAudio() {
+   try {
     if (!audioCtx) {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
@@ -256,6 +257,7 @@
       masterGain.connect(audioCtx.destination);
     }
     if (audioCtx.state === "suspended") audioCtx.resume();
+   } catch (err) {}
   }
   function tone(freq, dur, type, vol, delay) {
     if (!soundOn || !audioCtx) return;
@@ -706,11 +708,7 @@
   }
   /* タップ直後に必要なのはプレビューだけ。タイトル絵・難易度画面・
      必殺ボタン名など今見えていない要素の差し替えは描画後へ回す。 */
-  var lastPreviewKey = "";
   function updatePreviewImage(id) {
-    var key = id + (evil ? ":evil" : "");
-    if (key === lastPreviewKey) return;
-    lastPreviewKey = key;
     var def = CHARACTERS[id];
     var previewSrc = evil ? def.evil : def.normal;
     if (previewImg.getAttribute("src") !== previewSrc) previewImg.src = previewSrc;
@@ -741,9 +739,9 @@
     stage.dataset.char = id;
     stage.classList.toggle("evil", evil);
     // 即時: 選択状態・プレビュー・ポップ演出だけを先に描画する
+    updatePreviewImage(id);
     updateCharCards(id);
     updateSkillBar(id);
-    updatePreviewImage(id);
     if (pop) {
       var entry = charCards.filter(function (e) { return e.id === id; })[0];
       if (entry) popCard(entry);
@@ -2296,6 +2294,9 @@
     charOverlay.classList.toggle("hidden", name !== "char");
     diffOverlay.classList.toggle("hidden", name !== "diff");
     if (name === "char") {
+      updatePreviewImage(selectedChar);
+      updateCharCards(selectedChar);
+      updateSkillBar(selectedChar);
       // 殺意変身の粒子位置を事前に測っておく（タップ時に測らない）
       afterPaint(cachePreviewCenter);
       // 選択で必要になる絵・声の先読みを優先キューへ（1件ずつ処理）
