@@ -2,10 +2,10 @@
   "use strict";
   var HC = global.HeartCatchData = global.HeartCatchData || {};
 
-  var VOICE_KINDS = ["start", "fever", "win", "lose", "pain", "combo", "item", "time", "easy", "normal", "hard"];
+  var VOICE_KINDS = ["start", "fever", "win", "lose", "pain", "combo", "item", "time", "easy", "normal", "hard", "special", "special-ready"];
   /* 声が重ならないよう優先度で管理する。再生中の声より優先度が低いものは
      スキップし、同等以上は割り込んで切り替える（painが最優先）。 */
-  var VOICE_PRIORITY = { pain: 100, win: 90, lose: 90, fever: 80, start: 70, easy: 70, normal: 70, hard: 70, time: 60, combo: 50, item: 40 };
+  var VOICE_PRIORITY = { pain: 100, win: 90, lose: 90, fever: 80, start: 70, easy: 70, normal: 70, hard: 70, special: 85, "special-ready": 75, time: 60, combo: 50, item: 40 };
   var VOICE_DATA = {
     "girl-start": "assets/audio/girl-start.mp3",
     "girl-fever": "assets/audio/girl-fever.mp3",
@@ -47,7 +47,15 @@
     "sister-hard": "assets/audio/sister-hard.mp3",
     "boy-easy": "assets/audio/boy-easy.mp3",
     "boy-normal": "assets/audio/boy-normal.mp3",
-    "boy-hard": "assets/audio/boy-hard.mp3"
+    "boy-hard": "assets/audio/boy-hard.mp3",
+    "girl-special": "assets/audio/girl-special.mp3",
+    "girl-special-ready": "assets/audio/girl-special-ready.mp3",
+    "zato-special": "assets/audio/zato-special.mp3",
+    "zato-special-ready": "assets/audio/zato-special-ready.mp3",
+    "sister-special": "assets/audio/sister-special.mp3",
+    "sister-special-ready": "assets/audio/sister-special-ready.mp3",
+    "boy-special": "assets/audio/boy-special.mp3",
+    "boy-special-ready": "assets/audio/boy-special-ready.mp3"
   };
 
   HC.VOICE_KINDS = VOICE_KINDS;
