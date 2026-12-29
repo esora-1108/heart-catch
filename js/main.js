@@ -21,10 +21,22 @@
     void el.offsetWidth;
     el.classList.add(cls);
   }
-  // 初期表示を邪魔しないよう、暇な時に実行する
-  function scheduleIdle(fn) {
-    if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 2000 });
-    else setTimeout(fn, 350);
+  /* バナー表示（殺意・フィーバー共用）: 文字を出して ms 後に消す。
+     連続表示時は前のタイマーを止めて出し直す。 */
+  function makeBanner(el) {
+    var timer = null;
+    return {
+      show: function (text, ms) {
+        el.textContent = text;
+        restartClass(el, "show");
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(function () { el.classList.remove("show"); }, ms);
+      },
+      hide: function () {
+        el.classList.remove("show");
+        if (timer) { clearTimeout(timer); timer = null; }
+      }
+    };
   }
   /* 次の描画が終わってから実行する。タップ直後の重い処理
      （音声再生・先読み開始・非表示要素の差し替え）をここへ逃がすと、
@@ -158,7 +170,8 @@
   var diffCharName = $("diffCharName");
   var diffSkillText = $("diffSkillText");
   var evilFlash = $("evilFlash");
-  var evilBanner = $("evilBanner");
+  var evilBannerCtl = makeBanner($("evilBanner"));
+  var feverBannerCtl = makeBanner(feverBanner);
   // リザルト
   var endCard = document.querySelector("#endOverlay .card");
   var endDiffEl = $("endDiff");
@@ -370,15 +383,15 @@
   }
 
   /* キャラクターボイス（あらかじめ生成した滑らかな音声）。
-     speechSynthesisの機械音声はやめて、assets/audio/ のmp3ファイルを再生する。
-     読み込み高速化のため64kbpsモノラルに圧縮しメタデータを除去済み。
-     全員共通の「痛ってぇ！」(pain) は1つだけ埋め込んで共用する:
-     キャラ選択・スタート（どちらも start 音声）／難易度選択（easy・normal・hard）／
-     フィーバー／リザルト勝ち・負け／雲ヒット／
-     コンボ5・15・25到達（combo）／アイテム取得（item）／残り10秒（time）。
-     雲ヒットの「痛ってぇ！」は全員おっさん声のまま、キャラごとに別ファイル
-     （座頭市は本物のおじさんっぽい渋い声）。キャッチ毎の短いセリフは
-     読み上げず吹き出しのみ。再生に失敗してもゲームは止まらない。 */
+     speechSynthesisの機械音声はやめて、assets/audio/ のmp3ファイルを再生する
+     （64kbpsモノラル、メタデータ除去済み。ファイル規則は voices.js 参照）。
+     種別は start（キャラ選択・スタート）／easy・normal・hard（難易度選択）／
+     fever／win・lose（リザルト）／combo（5・15・25到達）／item（アイテム取得）／
+     time（残り10秒）／special・special-ready（必殺技）。殺意フォーム時は
+     pain 以外すべて奇声（evil- 付き）に差し替える。雲ヒットの「痛ってぇ！」
+     (pain) だけは全員共通のおっさん声1ファイルで、殺意時もそのまま。
+     キャッチ毎の短いセリフは読み上げず吹き出しのみ。
+     再生に失敗してもゲームは止まらない。 */
   var VOICE_KINDS = HC_DATA.VOICE_KINDS;
   var VOICE_PRIORITY = HC_DATA.VOICE_PRIORITY;
   var VOICE_DATA = HC_DATA.VOICE_DATA;
@@ -512,6 +525,10 @@
   function charImageSrcs(def, kinds) {
     return kinds.map(function (kind) { return def[kind]; }).filter(Boolean);
   }
+  // 通常キャラ全員の指定種別の絵を先読みする（隠しキャラは出現まで読まない）
+  function preloadBaseCharImages(kind) {
+    preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id][kind]; }));
+  }
   /* 殺意フォーム名の表示用HTML: 「殺意の波動に目覚めた」で改行して
      次の行にキャラ名（名前は固定文字列のみなのでそのまま埋め込む） */
   // 表示名HTML（幸子は「ラスボス／幸子」の2行。name自体は保存・読み上げ用に1行のまま）
@@ -578,13 +595,6 @@
     // 疑似3Dの厚み・光沢レイヤーのシルエットも同じ絵に合わせる
     girl.style.setProperty("--sprite", 'url("' + src + '")');
   }
-  var evilBannerTimer = null;
-  function showEvilBanner(text, ms) {
-    evilBanner.textContent = text;
-    restartClass(evilBanner, "show");
-    if (evilBannerTimer) clearTimeout(evilBannerTimer);
-    evilBannerTimer = setTimeout(function () { evilBanner.classList.remove("show"); }, ms);
-  }
   var previewCenter = null;
   function cachePreviewCenter() {
     if (!charPreview || charOverlay.classList.contains("hidden")) return;
@@ -599,7 +609,7 @@
   }
   /* 変身演出: 赤黒いフラッシュ＋バナー＋赤い粒子＋低い音 */
   function transformFx() {
-    showEvilBanner("殺意の波動に目覚めた！", 1750);
+    evilBannerCtl.show("殺意の波動に目覚めた！", 1750);
     evilFlash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, easing: "ease-out" });
     sndEvil();
     vibrate([40, 30, 90]);
@@ -614,7 +624,7 @@
         sachikoRings(bx, by, 3, 3);
         burst(bx, by, 54, SACHIKO_COLORS.concat("#7f1d1d"),
           { sizeSpread: 15, distBase: 60, distSpread: 130, lift: 55, durBase: 700, durSpread: 420 });
-        for (var ci3 = 0; ci3 < 10; ci3++) spawnConfetti();
+        spawnConfettiN(10);
         shakeStage(6);
       } else {
         burst(bx, by, 26,
@@ -655,28 +665,30 @@
       }
     });
   }
-  /* 選択ポップ演出は WAAPI で。class付け替え＋offsetWidth読み
-     （restartClass）は強制レイアウトになるため使わない。 */
+  /* ポップ演出は WAAPI で。class付け替え＋offsetWidth読み
+     （restartClass）は強制レイアウトになるため使わない。
+     前のアニメーションが残っていたら止めてから再生し、新しいものを返す。 */
+  function popAnim(el, prev, keyframes, duration) {
+    if (reducedMotion || !el.animate) return prev;
+    if (prev) prev.cancel();
+    return el.animate(keyframes, { duration: duration, easing: "ease-out" });
+  }
   function popCard(entry) {
-    if (reducedMotion || !entry.img.animate) return;
-    if (entry._popAnim) entry._popAnim.cancel();
-    entry._popAnim = entry.img.animate([
+    entry._popAnim = popAnim(entry.img, entry._popAnim, [
       { transform: "translateY(0) scale(1, 1)" },
       { transform: "translateY(-14px) scale(0.97, 1.04)", offset: 0.35 },
       { transform: "translateY(2px) scale(1.04, 0.95)", offset: 0.65 },
       { transform: "translateY(0) scale(1, 1)" }
-    ], { duration: 380, easing: "ease-out" });
+    ], 380);
   }
   var previewPopAnim = null;
   function popPreview() {
-    if (reducedMotion || !previewInner.animate) return;
-    if (previewPopAnim) previewPopAnim.cancel();
-    previewPopAnim = previewInner.animate([
+    previewPopAnim = popAnim(previewInner, previewPopAnim, [
       { transform: "translateY(16px) scale(0.93, 0.96)", opacity: 0.35 },
       { transform: "translateY(-8px) scale(0.985, 1.025)", opacity: 1, offset: 0.45 },
       { transform: "translateY(2px) scale(1.012, 0.99)", offset: 0.72 },
       { transform: "translateY(0) scale(1, 1)", opacity: 1 }
-    ], { duration: 420, easing: "ease-out" });
+    ], 420);
   }
   var lastSkillBarKey = "";
   function updateSkillBar(id) {
@@ -684,8 +696,8 @@
     if (key === lastSkillBarKey) return;
     lastSkillBarKey = key;
     var def = CHARACTERS[id];
-    // 邪悪フォームでは見出しがフルネーム表示になる
-    if (evil) selectLabel.innerHTML = evilNameHTML(def, "！");
+    // フルネームはプレビュー枠内（previewName）だけに出す。下の見出しは重複させない
+    if (evil) selectLabel.textContent = "殺意の波動に目覚めた！";
     else selectLabel.innerHTML = 'キャラをえらんでね <span class="evilHint">（もう一度タップで…？）</span>';
     skillLabel.textContent = evil ? "殺意スキル" : "スキル";
     skillName.textContent = evil ? def.evilSkillName : def.skillName;
@@ -745,20 +757,15 @@
     afterPaint(function () {
       if (seq !== selectSeq) return; // 連続タップ時は最新選択分だけ
       updateDeferredCharImages(id);
-      if (state === "playing" || state === "paused") {
-        setSprite("chibi");
+      if (state === "playing" || state === "paused" || state === "ended") {
+        setSprite(state === "ended" ? "normal" : "chibi");
         invalidateMetrics();
         setTimeout(invalidateMetrics, 500); // 幅トランジション後
-      } else if (state === "ended") {
-        setSprite("normal");
-        invalidateMetrics();
-        setTimeout(invalidateMetrics, 500);
       }
       preloadImages(charImageSrcs(CHARACTERS[id],
         ["chibi", "evil", "evilChibi", "guts", "down"]));
       // 難易度ボイスは次の画面ですぐ使うので全種別より先に（殺意分も）
-      preloadVoiceKinds(id, ["easy", "normal", "hard",
-        "evil-easy", "evil-normal", "evil-hard"]);
+      preloadVoiceKinds(id, DIFF_VOICE_KINDS);
       preloadVoices(id);
     });
     return seq;
@@ -783,18 +790,18 @@
         popCard(entry);
       }
     });
-    showEvilBanner("隠しキャラ「" + CHARACTERS[HIDDEN_CHAR_ID].name + "」出現！", 2400);
+    evilBannerCtl.show("隠しキャラ「" + CHARACTERS[HIDDEN_CHAR_ID].name + "」出現！", 2400);
     sachikoFlash();
     sndFever();
     vibrate([60, 40, 60, 40, 160]);
     sachikoRings(stageW() / 2, stageH() * 0.38, 3, 3.4);
     burst(stageW() / 2, stageH() * 0.38, 60, SACHIKO_COLORS,
       { sizeSpread: 16, distBase: 70, distSpread: 150, lift: 60, durBase: 750, durSpread: 450 });
-    burst(stageW() * 0.18, stageH() * 0.28, 26, SACHIKO_COLORS,
-      { sizeSpread: 13, distBase: 50, distSpread: 100, lift: 50, durBase: 700, durSpread: 400 });
-    burst(stageW() * 0.82, stageH() * 0.28, 26, SACHIKO_COLORS,
-      { sizeSpread: 13, distBase: 50, distSpread: 100, lift: 50, durBase: 700, durSpread: 400 });
-    for (var ci2 = 0; ci2 < 14; ci2++) spawnConfetti();
+    [0.18, 0.82].forEach(function (fx) {
+      burst(stageW() * fx, stageH() * 0.28, 26, SACHIKO_COLORS,
+        { sizeSpread: 13, distBase: 50, distSpread: 100, lift: 50, durBase: 700, durSpread: 400 });
+    });
+    spawnConfettiN(14);
     playSelectVoice(selectChar(HIDDEN_CHAR_ID, true));
   }
   /* キャラ選択画面を離れたら隠しキャラを消し、進捗もリセットする。
@@ -809,8 +816,7 @@
       if (entry.id === HIDDEN_CHAR_ID) entry.card.style.display = "none";
     });
     // 出現バナーが次の画面に残らないように消す
-    evilBanner.classList.remove("show");
-    if (evilBannerTimer) { clearTimeout(evilBannerTimer); evilBannerTimer = null; }
+    evilBannerCtl.hide();
   }
   function recordCharSelect(id) {
     if (hiddenUnlock.unlocked || BASE_CHAR_ORDER.indexOf(id) < 0) return false;
@@ -846,6 +852,9 @@
      むずかしい=45秒・速い・雲多め・得点1.5倍 */
   var DIFFS = HC_DATA.DIFFS;
   var DIFF_ORDER = HC_DATA.DIFF_ORDER;
+  // 難易度選択ボイス（殺意時の奇声分も含む）の先読みリスト
+  var DIFF_VOICE_KINDS = ["easy", "normal", "hard",
+    "evil-easy", "evil-normal", "evil-hard"];
   var selectedDiff = "normal"; // タイトルで選んでいる難易度
   var gameDiff = "normal";     // プレイ中の難易度（途中で変えない）
   function diffDef() { return DIFFS[gameDiff]; }
@@ -921,7 +930,7 @@
       specialBtn.classList.toggle("ready", readyOn);
     }
   }
-  var confettiTimer = 0, feverBannerTimer = null;
+  var confettiTimer = 0;
   var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- shared ranking TOP100 (Supabase REST) ---------- */
@@ -1118,10 +1127,11 @@
     metricsDirty = false;
   }
   function invalidateMetrics() { metricsDirty = true; }
-  function stageW() { if (metricsDirty) refreshMetrics(); return metrics.stageW; }
-  function stageH() { if (metricsDirty) refreshMetrics(); return metrics.stageH; }
-  function girlW() { if (metricsDirty) refreshMetrics(); return metrics.girlW; }
-  function girlH() { if (metricsDirty) refreshMetrics(); return metrics.girlH; }
+  function metric(key) { if (metricsDirty) refreshMetrics(); return metrics[key]; }
+  function stageW() { return metric("stageW"); }
+  function stageH() { return metric("stageH"); }
+  function girlW() { return metric("girlW"); }
+  function girlH() { return metric("girlH"); }
   // キャッチ判定の中心X（キャラごとの絵のずれ catchOffset を含む）
   function girlCenterX() { return girlX + girlW() * charDef().catchOffset; }
   // キャラの体まわりのエフェクト位置Y（ratio: 足元からの高さ割合）
@@ -1149,7 +1159,7 @@
 
   /* voiceKind: "start" / "fever" / "win" / "lose" / "combo" / "item" / "time"
      = 対応する音声ファイルを再生（優先度は VOICE_PRIORITY 参照）。
-     雲ヒット（cls="ossan"）はキャラごとのおっさん声（pain）。
+     雲ヒット（cls="ossan"）は全員共通のおっさん声（pain）。
      省略したセリフは吹き出しのみ（キャッチ毎の短いセリフは読み上げない）。 */
   function say(text, ms, cls, voiceKind) {
     speech.textContent = text;
@@ -1225,17 +1235,19 @@
       }
     }
     var muscleOn = hasEvilSkill("muscle") && state === "playing";
-    setEffectPill("magnet", magnetLeft > 0 ? "磁石 すいよせ " + Math.ceil(magnetLeft) + "秒" : null, magnetLeft / 5);
-    setEffectPill("slow", slowLeft > 0 ? "スロー ゆっくり " + Math.ceil(slowLeft) + "秒" : null, slowLeft / 5);
-    setEffectPill("double", doubleLeft > 0 ? "2倍スター 得点2倍 " + Math.ceil(doubleLeft) + "秒" : null, doubleLeft / 10);
-    setEffectPill("barrier", barrierCount > 0 ? "バリア ×" + barrierCount + "（雲を防ぐ）" : null, 1);
-    setEffectPill("muscle",
-      muscleOn ? (musclePullLeft > 0 ? "破壊の筋肉 波動発動中！" :
-        "破壊の筋肉 波動まで" + Math.ceil(muscleWaveTimer) + "秒") : null,
-      musclePullLeft > 0 ? 1 : 1 - muscleWaveTimer / MUSCLE_WAVE_INTERVAL);
-    setEffectPill("mega", megaLeft > 0 ? "超筋肉キャッチ " + Math.ceil(megaLeft) + "秒" : null, megaLeft / 6);
-    setEffectPill("phoenix", hasEvilSkill("phoenix") && state === "playing" ? "鳳凰の衣装 吸い寄せ中" : null, 1);
-    setEffectPill("shower", showerLeft > 0 ? charDef().specialNameBtn.replace("\n", "") + " のこり" + showerLeft + "個" : null, showerLeft / showerTotal);
+    [
+      ["magnet", magnetLeft > 0 ? "磁石 すいよせ " + Math.ceil(magnetLeft) + "秒" : null, magnetLeft / 5],
+      ["slow", slowLeft > 0 ? "スロー ゆっくり " + Math.ceil(slowLeft) + "秒" : null, slowLeft / 5],
+      ["double", doubleLeft > 0 ? "2倍スター 得点2倍 " + Math.ceil(doubleLeft) + "秒" : null, doubleLeft / 10],
+      ["barrier", barrierCount > 0 ? "バリア ×" + barrierCount + "（雲を防ぐ）" : null, 1],
+      ["muscle",
+        muscleOn ? (musclePullLeft > 0 ? "破壊の筋肉 波動発動中！" :
+          "破壊の筋肉 波動まで" + Math.ceil(muscleWaveTimer) + "秒") : null,
+        musclePullLeft > 0 ? 1 : 1 - muscleWaveTimer / MUSCLE_WAVE_INTERVAL],
+      ["mega", megaLeft > 0 ? "超筋肉キャッチ " + Math.ceil(megaLeft) + "秒" : null, megaLeft / 6],
+      ["phoenix", hasEvilSkill("phoenix") && state === "playing" ? "鳳凰の衣装 吸い寄せ中" : null, 1],
+      ["shower", showerLeft > 0 ? charDef().specialNameBtn.replace("\n", "") + " のこり" + showerLeft + "個" : null, showerLeft / showerTotal]
+    ].forEach(function (pill) { setEffectPill(pill[0], pill[1], pill[2]); });
     updateSpecialBtn();
     toggleClassIf(girl, "shieldOn", barrierCount > 0 && state === "playing");
     toggleClassIf(girl, "magnetOn", (magnetLeft > 0 || hasEvilSkill("phoenix")) && state === "playing");
@@ -1505,8 +1517,7 @@
       squashX = 1.05 - jump * 0.06;
       // 紙吹雪が降り続ける
       if (!reducedMotion && now > r3.confettiAt) {
-        spawnConfetti();
-        spawnConfetti();
+        spawnConfettiN(2);
         r3.confettiAt = now + 240;
       }
     } else if (resultPose === "down") {
@@ -1635,12 +1646,6 @@
   resultDrag.addEventListener("pointerleave", function () { r3.hovering = false; });
 
   /* ---------- fever time ---------- */
-  function showFeverBanner(text) {
-    feverBanner.textContent = text;
-    restartClass(feverBanner, "show");
-    if (feverBannerTimer) clearTimeout(feverBannerTimer);
-    feverBannerTimer = setTimeout(function () { feverBanner.classList.remove("show"); }, 1550);
-  }
   // duration指定時（鳳凰乱舞の10秒フィーバー）はクールダウン中でも発動し、
   // すでにフィーバー中なら残り時間を短くしない
   function startFever(duration) {
@@ -1654,13 +1659,12 @@
     // 画面に残っているいたずら雲はハートに変身（フィーバー中は減点なし）
     turnCloudsIntoHearts(function (it) { burst(it.x, it.y, 10); });
     if (!duration) {
-      showFeverBanner("フィーバータイム！");
+      feverBannerCtl.show("フィーバータイム！", 1550);
       say(line("fever"), 2500, null, "fever");
     }
     sndFever();
     burst(girlX, girlFxY(0.7), 24);
-    burst(stageW() * 0.22, stageH() * 0.3, 14);
-    burst(stageW() * 0.78, stageH() * 0.3, 14);
+    [0.22, 0.78].forEach(function (fx) { burst(stageW() * fx, stageH() * 0.3, 14); });
     vibrate([40, 40, 90]);
     lastHud.mult = -1; // 倍率表示を更新
     updateHud();
@@ -1670,10 +1674,10 @@
     var room = FEVER_MAX - feverElapsed;
     var newLeft = Math.min(feverLeft + FEVER_EXTEND, room);
     if (newLeft <= feverLeft + 0.05) {
-      showFeverBanner("フィーバー上限！");
+      feverBannerCtl.show("フィーバー上限！", 1550);
     } else {
       feverLeft = newLeft;
-      showFeverBanner("フィーバー延長！");
+      feverBannerCtl.show("フィーバー延長！", 1550);
     }
     sndFever();
     updateHud();
@@ -1684,7 +1688,7 @@
     feverLeft = 0;
     feverElapsed = 0;
     stage.classList.remove("fever");
-    feverBanner.classList.remove("show");
+    feverBannerCtl.hide();
     if (wasFever && !silent) {
       // 終了後は10秒クールダウン（その間は再発動しない）
       feverCooldown = FEVER_COOLDOWN;
@@ -1730,6 +1734,9 @@
       p.style.borderRadius = "";
       if (confettiPool.length < 42) confettiPool.push(p); else p.remove();
     };
+  }
+  function spawnConfettiN(n) {
+    for (var i = 0; i < n; i++) spawnConfetti();
   }
 
   /* ---------- items ---------- */
@@ -1871,14 +1878,10 @@
   function collectMany(targets, goodMult) {
     var total = 0, gotPower = false;
     targets.forEach(function (it) {
-      if (it.dead) return; // 既に消えていたら飛ばす
-      var idx = items.indexOf(it);
-      if (idx < 0) return;
-      it.dead = true;
-      items.splice(idx, 1);
+      if (it.dead || items.indexOf(it) < 0) return; // 既に消えていたら飛ばす
       var info = TYPES[it.type];
       burst(it.x, it.y, targets.length > 6 ? 6 : 13, EVIL_PARTICLE_COLORS);
-      removeItem(it);
+      detachItem(it);
       registerCatch();
       if (info.power) { applyPower(it.type); gotPower = true; }
       else if (info.good) total += Math.round(info.pts * goodMult * scoreMult());
@@ -1927,14 +1930,14 @@
     if (info.power) {
       registerCatch();
       gainSpecial(8);
-      var feverStartedP = checkFeverTrigger();
+      var feverStarted = checkFeverTrigger();
       applyPower(it.type);
       burst(cx, cy, 22);
       floatText(cx, cy - 20, info.name + "！ " + info.desc, "big");
       bounceGirl("catchBounce");
       sndPower();
       // アイテム取得で item ボイス。コンボ節目と重なったら combo を優先する
-      sayUnlessMilestone(feverStartedP, function () {
+      sayUnlessMilestone(feverStarted, function () {
         say(info.name + "ゲット！", 2200, null, "item");
       });
       vibrate(35);
@@ -1965,7 +1968,7 @@
     } else if (megaLeft > 0 && !fever) {
       // 超筋肉キャッチ中: 雲も叩き落として得点、コンボも続く
       registerCatch();
-      var feverStartedM = checkFeverTrigger();
+      var feverStarted = checkFeverTrigger();
       var smashPts = Math.round(20 * scoreMult());
       score += smashPts;
       burst(cx, cy, 24);
@@ -1973,7 +1976,7 @@
       bounceGirl("catchBounce");
       sndExplosion();
       shakeStage(5);
-      sayUnlessMilestone(feverStartedM, function () {
+      sayUnlessMilestone(feverStarted, function () {
         say("フッ、雲など効かん！", 1100);
       });
       vibrate(35);
@@ -1999,7 +2002,7 @@
       // 座頭市のスキル「仕込み刀・雲斬り」: 50%で雲を斬って無効化＋30点、コンボも続く
       registerCatch();
       gainSpecial(6);
-      var feverStartedS = checkFeverTrigger();
+      var feverStarted = checkFeverTrigger();
       var slashPts = 30;
       score += slashPts;
       slashFx(cx, cy);
@@ -2007,7 +2010,7 @@
       floatText(cx, cy - 22, "雲斬り！ +" + slashPts, "slash");
       bounceGirl("catchBounce");
       sndSlash();
-      sayUnlessMilestone(feverStartedS, function () { say("斬！", 1100); });
+      sayUnlessMilestone(feverStarted, function () { say("斬！", 1100); });
       vibrate(30);
     } else if (barrierCount > 0 && !fever) {
       // バリアが雲を1回防ぐ（減点なし・コンボも途切れない・おっさん声も出ない）
@@ -2029,7 +2032,7 @@
       floatText(cx, cy - 18, String(info.pts), "minus");
       bounceGirl("hurtShake");
       sndCloud();
-      say(line("cloud"), 1300, "ossan"); // キャラごとのおっさん声
+      say(line("cloud"), 1300, "ossan"); // 全員共通のおっさん声
       flash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: "ease-out" });
       vibrate(60);
     }
@@ -2101,9 +2104,10 @@
       sachikoRings(girlX, girlFxY(0.6), 4, 4.2);
       burst(girlX, girlFxY(0.7), 56, SACHIKO_COLORS,
         { sizeSpread: 16, distBase: 70, distSpread: 160, lift: 70, durBase: 800, durSpread: 450 });
-      burst(stageW() * 0.15, stageH() * 0.3, 24, SACHIKO_COLORS);
-      burst(stageW() * 0.85, stageH() * 0.3, 24, SACHIKO_COLORS);
-      for (var ci4 = 0; ci4 < 18; ci4++) spawnConfetti();
+      [0.15, 0.85].forEach(function (fx) {
+        burst(stageW() * fx, stageH() * 0.3, 24, SACHIKO_COLORS);
+      });
+      spawnConfettiN(18);
       shakeStage(9);
       floatText(stageW() / 2, stageH() * 0.42,
         "紅白・鳳凰乱舞！" + (turned > 0 ? " 雲" + turned + "個がハートに！" : "") + " 10秒フィーバー！", "big");
@@ -2114,7 +2118,7 @@
     specialGauge = 0;
     var def = charDef();
     ensureAudio();
-    showFeverBanner("必殺技：" + def.specialName + "！");
+    feverBannerCtl.show("必殺技：" + def.specialName + "！", 1550);
     say(evil ? "ぐあああああっ！！" : def.specialLine, 2400, null, specialVoiceKind(false));
     sndSpecialActivate();
     bounceGirl("catchBounce");
@@ -2223,9 +2227,8 @@
     if (resultPose === "guts") {
       say(line("endGuts"), 3200, null, "win");
       burst(stageW() / 2, stageH() * 0.36, 30);
-      burst(stageW() * 0.2, stageH() * 0.3, 16);
-      burst(stageW() * 0.8, stageH() * 0.3, 16);
-      for (var ci = 0; ci < 16; ci++) spawnConfetti();
+      [0.2, 0.8].forEach(function (fx) { burst(stageW() * fx, stageH() * 0.3, 16); });
+      spawnConfettiN(16);
       sndFever();
     } else if (resultPose === "down") {
       say(line("endDown"), 3500, null, "lose");
@@ -2296,14 +2299,13 @@
       // 殺意変身の粒子位置を事前に測っておく（タップ時に測らない）
       afterPaint(cachePreviewCenter);
       // 選択で必要になる絵・声の先読みを優先キューへ（1件ずつ処理）
-      preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id].evil; }));
+      preloadBaseCharImages("evil");
       BASE_CHAR_ORDER.forEach(function (id) {
         preloadVoiceKinds(id, ["start", "evil-start"]);
       });
     }
     if (name === "diff") {
-      preloadVoiceKinds(selectedChar, ["easy", "normal", "hard",
-        "evil-easy", "evil-normal", "evil-hard"]);
+      preloadVoiceKinds(selectedChar, DIFF_VOICE_KINDS);
     }
   }
   var diffSeq = 0;
@@ -2337,13 +2339,12 @@
     ensureAudio();
     var seq = selectDiff(id);
     // 押したボタンだけ小さくポップ（WAAPI。強制レイアウトなし）
-    if (btn && !reducedMotion && btn.animate) {
-      if (btn._popAnim) btn._popAnim.cancel();
-      btn._popAnim = btn.animate([
+    if (btn) {
+      btn._popAnim = popAnim(btn, btn._popAnim, [
         { transform: "scale(0.96)" },
         { transform: "scale(1.03)", offset: 0.45 },
         { transform: "scale(1)" }
-      ], { duration: 260, easing: "ease-out" });
+      ], 260);
     }
     // ボイスは演出の描画後に再生（Audio読み込みで描画を塞がない）。
     // 殺意フォーム時は playVoice 側で奇声に差し替わる。
@@ -2372,8 +2373,7 @@
   onTap($("toDiffBtn"), function () {
     ensureAudio();
     tone(1046.5, 0.18, "sine", 0.15);
-    preloadVoiceKinds(selectedChar, ["easy", "normal", "hard",
-      "evil-easy", "evil-normal", "evil-hard"]);
+    preloadVoiceKinds(selectedChar, DIFF_VOICE_KINDS);
     showMenu("diff");
   });
   onTap($("backToCharBtn"), function () {
@@ -2452,9 +2452,11 @@
   });
   document.addEventListener("keyup", function (e) { keys[e.key] = false; });
 
+  // 残り時間を dt だけ減らす（0未満にはしない）
+  function tickDown(left, dt) { return left > 0 ? Math.max(0, left - dt) : left; }
   // アイテム効果・フィーバーのカウントダウン (paused時は進まない)
   function updateEffectTimers(dt) {
-    if (megaLeft > 0) megaLeft = Math.max(0, megaLeft - dt);
+    megaLeft = tickDown(megaLeft, dt);
     if (showerLeft > 0) {
       showerTimer -= dt;
       if (showerTimer <= 0) {
@@ -2464,13 +2466,13 @@
         showerTimer = 0.18;
       }
     }
-    if (magnetLeft > 0) magnetLeft = Math.max(0, magnetLeft - dt);
-    if (slowLeft > 0) slowLeft = Math.max(0, slowLeft - dt);
-    if (doubleLeft > 0) doubleLeft = Math.max(0, doubleLeft - dt);
-    if (feverCooldown > 0) feverCooldown = Math.max(0, feverCooldown - dt);
+    magnetLeft = tickDown(magnetLeft, dt);
+    slowLeft = tickDown(slowLeft, dt);
+    doubleLeft = tickDown(doubleLeft, dt);
+    feverCooldown = tickDown(feverCooldown, dt);
     // 破壊の筋肉（殺意お姉さん）: 6秒ごとに波動
     if (hasEvilSkill("muscle")) {
-      if (musclePullLeft > 0) musclePullLeft = Math.max(0, musclePullLeft - dt);
+      musclePullLeft = tickDown(musclePullLeft, dt);
       muscleWaveTimer -= dt;
       if (muscleWaveTimer <= 0) {
         triggerMuscleWave();
@@ -2483,8 +2485,7 @@
       feverElapsed += dt;
       confettiTimer -= dt;
       if (confettiTimer <= 0) {
-        spawnConfetti();
-        spawnConfetti();
+        spawnConfettiN(2);
         confettiTimer = 0.22;
       }
       if (feverLeft <= 0) endFever(false);
@@ -2517,7 +2518,6 @@
 
     var centerX = girlCenterX();
     var phoenixOn = hasEvilSkill("phoenix");
-    var grudgeOn = hasEvilSkill("grudge");
     // 爆発（滅殺ハート）がループ中に他のアイテムを消すので、コピーを回す
     var frameItems = items.slice();
     for (var i = 0; i < frameItems.length; i++) {
@@ -2658,9 +2658,7 @@
      キャラ選択で差し替える立ち絵・殺意絵と選択ボイスを先に済ませ、
      タップ時に未読み込み・未デコードを待たないようにする。
      隠しキャラの絵・声は出現まで読み込まない。 */
-  preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id].normal; }));
-  preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id].evil; }));
-  preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id].evilChibi; }));
+  ["normal", "evil", "evilChibi"].forEach(preloadBaseCharImages);
   preloadImages(charImageSrcs(charDef(), ["chibi", "guts", "down"]));
   BASE_CHAR_ORDER.forEach(function (id) {
     preloadVoiceKinds(id, ["start", "evil-start"]);
