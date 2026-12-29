@@ -1837,6 +1837,7 @@
         <div class="card">
           <p>ポーズ中</p>
           <button class="bigBtn" id="resumeBtn" type="button">つづける</button>
+          <button class="ghostBtn" id="pauseToTitleBtn" type="button">タイトルに戻る</button>
         </div>
       </section>
 
@@ -3747,20 +3748,32 @@
           }
         }
 
-        function backToSelect() {
+        // プレイ／リザルトを抜けてメニュー画面（title | char）へ戻る
+        function quitToMenu(menuName) {
           stopVoices();
           resetEffects(0);
           clearItems();
           resetResultPose();
           setSprite("normal");
           setState("ready");
+          score = 0; combo = 0; maxCombo = 0; caught = 0; missStreak = 0;
+          totalTime = DIFFS[selectedDiff].time;
+          timeLeft = totalTime; elapsed = 0; lastTickSec = totalTime;
+          updateHud();
           endOverlay.classList.add("hidden");
           pauseOverlay.classList.add("hidden");
-          showMenu("char");
+          showMenu(menuName);
           pauseBtn.style.display = "none";
           girlX = targetX = stageW() / 2;
           speech.classList.remove("show");
           fetchRanking();
+        }
+        function backToSelect() { quitToMenu("char"); }
+        // ポーズ中からタイトルへ戻る（途中のスコアは登録されずに破棄される）
+        function backToTitleFromPause() {
+          if (state !== "paused") return;
+          ensureAudio();
+          quitToMenu("title");
         }
         /* ---------- 画面遷移: タイトル → キャラ選択 → 難易度選択 → ゲーム ---------- */
         var menuScreen = "title"; // title | char | diff（state が ready の間だけ意味を持つ）
@@ -3829,6 +3842,7 @@
         $("retryBtn").addEventListener("click", startGame);
         $("changeCharBtn").addEventListener("click", backToSelect);
         $("resumeBtn").addEventListener("click", function () { setPaused(false); });
+        $("pauseToTitleBtn").addEventListener("click", backToTitleFromPause);
         pauseBtn.addEventListener("click", function (e) { e.stopPropagation(); setPaused(true); });
         document.addEventListener("visibilitychange", function () {
           if (document.hidden) setPaused(true);
