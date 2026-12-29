@@ -152,13 +152,15 @@
     // 隠しキャラ: 通常4キャラ全員選択＋殺意フォーム全員分で出現（main.js側で制御）
     sachiko: {
       name: "ラスボス幸子",
+      nameHtml: "ラスボス<br>幸子", // 表示は「ラスボス／幸子」の2行（ランキング保存名は従来通り）
       shortName: "幸子",
       hidden: true,
       evilSkill: "phoenix", // 紅白・鳳凰の衣装
-      catchMult: 2,
+      catchMult: 2, // 通常スキルは範囲2倍のみ
+      evilCatchMult: 3, // 殺意スキルは範囲3倍＋吸い寄せ
       altEvil: "殺意の波動に目覚めたラスボス幸子（白目で髪が逆立ち、ボロボロの巨大衣装に赤黒いオーラ）",
       evilSkillName: "紅白・鳳凰の衣装",
-      evilSkillDesc: "キャッチ範囲2倍＋雲も得点に変える！",
+      evilSkillDesc: "キャッチ範囲3倍＋良いものが衣装に吸い寄せられる！",
       altEvilChibi: "殺意の波動に目覚めた2頭身のラスボス幸子（白目で髪が逆立ち、赤黒い炎）",
       altNormal: "紅白の巨大で豪華な衣装に鳳凰を背負った演歌歌手ラスボス幸子",
       altChibi: "2頭身のラスボス幸子",
@@ -166,7 +168,7 @@
       skillName: "巨大衣装キャッチ",
       specialName: "紅白・鳳凰乱舞",
       specialNameBtn: "鳳凰\n乱舞",
-      specialDesc: "ハート大量＋雲を全部ハートに変える",
+      specialDesc: "雲を全部ハート化＋30個シャワー＋10秒フィーバー",
       specialLine: "必殺！紅白・鳳凰乱舞！",
       skillDesc: "衣装が巨大！キャッチ範囲が2倍広い",
       lines: {
