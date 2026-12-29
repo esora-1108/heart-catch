@@ -656,7 +656,6 @@
      発動してもそれらの状態は変えない（得点倍率もそのまま乗る）。 */
   var SPECIAL_MAX = 100;
   var specialGauge = 0, suppressSpecialGain = false;
-  var freezeLeft = 0;      // 座頭市「時止め居合」
   var megaLeft = 0;        // お姉さん「超筋肉キャッチ」
   var showerLeft = 0, showerTimer = 0; // ラベンダー「ハートシャワー」残り個数
   function gainSpecial(amount) {
@@ -945,7 +944,6 @@
         musclePullLeft > 0 ? 1 : 1 - muscleWaveTimer / MUSCLE_WAVE_INTERVAL]
     ].forEach(function (pill) { setEffectPill(pill[0], pill[1], pill[2]); });
     [
-      ["freeze", freezeLeft > 0 ? "時止め居合 " + Math.ceil(freezeLeft) + "秒" : null, freezeLeft / 3.5],
       ["mega", megaLeft > 0 ? "超筋肉キャッチ " + Math.ceil(megaLeft) + "秒" : null, megaLeft / 6],
       ["shower", showerLeft > 0 ? "ハートシャワー のこり" + showerLeft + "個" : null, showerLeft / 12]
     ].forEach(function (pill) { setEffectPill(pill[0], pill[1], pill[2]); });
@@ -1700,8 +1698,19 @@
     if (selectedChar === "lavender") {
       showerLeft = 12; showerTimer = 0; // ハートシャワー
     } else if (selectedChar === "swordsman") {
-      freezeLeft = 3.5; // 時止め居合
+      // 一閃・雲斬り: 画面上の雲を全部斬ってハートに変える（得点はキャッチ時）
+      var slashed = 0;
+      items.forEach(function (it) {
+        if (it.type !== "cloud") return;
+        slashFx(it.x, it.y, evil);
+        burst(it.x, it.y, 16, evil ? EVIL_PARTICLE_COLORS : PARTICLE_COLORS);
+        turnIntoHeart(it);
+        slashed++;
+      });
       slashFx(girlX, stageH() * 0.45, evil);
+      sndIaido();
+      floatText(stageW() / 2, stageH() * 0.42,
+        slashed > 0 ? "一閃・雲斬り！ 雲" + slashed + "個がハートに！" : "一閃・雲斬り！（雲なし）", "slash");
     } else if (selectedChar === "oneesan") {
       megaLeft = 6; // 超筋肉キャッチ
       muscleWaveFx(girlX, stageH() - 34 - girlH() * 0.55);
@@ -1725,7 +1734,7 @@
     endFever(true);
     feverCooldown = 0;
     magnetLeft = 0; slowLeft = 0; doubleLeft = 0; barrierCount = 0;
-    specialGauge = 0; freezeLeft = 0; megaLeft = 0; showerLeft = 0; showerTimer = 0;
+    specialGauge = 0; megaLeft = 0; showerLeft = 0; showerTimer = 0;
     muscleWaveTimer = muscleTimer; musclePullLeft = 0;
   }
   function resetResultPose() {
@@ -1990,7 +1999,6 @@
 
   // アイテム効果・フィーバーのカウントダウン (paused時は進まない)
   function updateEffectTimers(dt) {
-    if (freezeLeft > 0) freezeLeft = Math.max(0, freezeLeft - dt);
     if (megaLeft > 0) megaLeft = Math.max(0, megaLeft - dt);
     if (showerLeft > 0) {
       showerTimer -= dt;
@@ -2029,7 +2037,6 @@
   }
 
   function updateSpawning(dt) {
-    if (freezeLeft > 0) return; // 時止め居合中は新規出現も止まる
     // spawn: gets busier over time, much busier in fever
     spawnTimer -= dt;
     if (spawnTimer <= 0) {
@@ -2042,7 +2049,6 @@
 
   // 落下・吸い寄せ・キャッチ／ミス判定
   function updateItems(dt) {
-    if (freezeLeft > 0) return; // 時止め居合: 落下・判定とも停止（キャラは動ける）
     var gTop = stageH() - 34 - girlH();
     var catchTop = gTop + girlH() * 0.04;
     var catchBottom = gTop + girlH() * 0.62;
