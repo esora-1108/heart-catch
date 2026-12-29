@@ -1561,12 +1561,16 @@
       #diffCharSummary { gap: 10px; padding: 5px 14px 5px 8px; margin-bottom: 7px; }
       #diffCharImg { height: clamp(44px, 8.6dvh, 78px); width: clamp(52px, 15vw, 76px); }
       .diffCharText { flex: 1 1 auto; }
-      /* 長い名前（殺意の波動に目覚めた〜）は縮小＋折り返しで枠内に収める */
+      /* 長い名前（殺意の波動に目覚めた〜）は「殺意の波動に目覚めた」で改行し、
+         次の行にキャラ名を出す（JS側で <br> を入れる）。行の途中では折らない。 */
       #diffCharName {
         font-size: clamp(17px, 5vw, 23px);
         white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
       }
-      #stage.evil #diffCharName { font-size: clamp(14px, 4.1vw, 17.5px); line-height: 1.3; }
+      #stage.evil #diffCharName {
+        font-size: clamp(14px, 4.1vw, 17.5px); line-height: 1.3;
+        white-space: nowrap; overflow-wrap: normal; text-wrap: nowrap;
+      }
       #diffSkillText { font-size: 13px; overflow-wrap: anywhere; }
       .diffList { gap: 8px; margin-bottom: 7px; }
       #diffOverlay .diffBtn {
@@ -1606,16 +1610,22 @@
 
       /* キャラ名のはみ出し対策（プレビュー・カード・ラベル） */
       #previewName { white-space: normal; overflow-wrap: anywhere; }
+      /* 殺意フォーム名は「殺意の波動に目覚めた」／キャラ名の2行表示 */
       #stage.evil #previewName {
         font-size: clamp(12.5px, 3.9vw, 16.5px);
         padding: 5px 14px; border-radius: 22px; line-height: 1.25;
+        white-space: nowrap; overflow-wrap: normal;
       }
       .charCard .charName {
         width: max-content;
         white-space: normal; overflow-wrap: anywhere;
         text-align: center; line-height: 1.2; border-radius: 16px;
       }
-      .charCard.evil .charName { font-size: clamp(7.5px, 2vw, 10.5px); }
+      /* カードの短縮名も「殺意」／キャラ名の2行で、行途中では折らない */
+      .charCard.evil .charName {
+        font-size: clamp(7.5px, 2vw, 10.5px);
+        white-space: nowrap; overflow-wrap: normal;
+      }
       .selectLabel, #skillDesc { overflow-wrap: anywhere; }
       /* スキル表示はキャラによって1行／2行になるので、2行分の高さに揃えて
          キャラ切替でレイアウトがガタつかないようにする */
@@ -2360,6 +2370,11 @@
         var evil = false; // 殺意の波動に目覚めた（邪悪）フォームかどうか
         function charDef() { return CHARACTERS[selectedChar]; }
         function line(key) { return charDef().lines[key]; }
+        /* 殺意フォーム名の表示用HTML: 「殺意の波動に目覚めた」で改行して
+           次の行にキャラ名（名前は固定文字列のみなのでそのまま埋め込む） */
+        function evilNameHTML(name, suffix) {
+          return "殺意の波動に目覚めた<br>" + name + (suffix || "");
+        }
         Object.keys(CHARACTERS).forEach(function (id) {
           [CHARACTERS[id].normal, CHARACTERS[id].chibi, CHARACTERS[id].evil,
            CHARACTERS[id].evilChibi, CHARACTERS[id].guts, CHARACTERS[id].down].forEach(function (src) {
@@ -2439,8 +2454,8 @@
             card.setAttribute("aria-pressed", on ? "true" : "false");
             card.classList.toggle("evil", on && evil);
             card.querySelector("img").src = on && evil ? def.evil : def.normal;
-            card.querySelector(".charName").textContent =
-              on && evil ? "殺意" + def.name : def.name;
+            if (on && evil) card.querySelector(".charName").innerHTML = "殺意<br>" + def.name;
+            else card.querySelector(".charName").textContent = def.name;
             card.setAttribute("aria-label", on && evil
               ? "殺意の波動に目覚めた" + def.name + "（もう一度タップで戻る）。スキル：" + def.evilSkillName + "。" + def.evilSkillDesc
               : def.name + "をえらぶ。スキル：" + def.skillName + "。" + def.skillDesc +
@@ -2454,7 +2469,7 @@
           setSprite(state === "playing" || state === "paused" ? "chibi" : "normal");
           // 邪悪フォームでは見出しがフルネーム表示になる
           var selectLabel = document.getElementById("selectLabel");
-          if (evil) selectLabel.textContent = "殺意の波動に目覚めた" + CHARACTERS[id].name + "！";
+          if (evil) selectLabel.innerHTML = evilNameHTML(CHARACTERS[id].name, "！");
           else selectLabel.innerHTML = 'キャラをえらんでね <span class="evilHint">（もう一度タップで…？）</span>';
           document.getElementById("skillLabel").textContent = evil ? "殺意スキル" : "スキル";
           document.getElementById("skillName").textContent = evil ? CHARACTERS[id].evilSkillName : CHARACTERS[id].skillName;
@@ -2463,9 +2478,8 @@
           var previewSrc = evil ? CHARACTERS[id].evil : CHARACTERS[id].normal;
           if (previewImg.getAttribute("src") !== previewSrc) previewImg.src = previewSrc;
           previewImg.alt = evil ? CHARACTERS[id].altEvil : CHARACTERS[id].altNormal;
-          previewName.textContent = evil
-            ? "殺意の波動に目覚めた" + CHARACTERS[id].name
-            : CHARACTERS[id].name;
+          if (evil) previewName.innerHTML = evilNameHTML(CHARACTERS[id].name);
+          else previewName.textContent = CHARACTERS[id].name;
           // タイトル画面のちびキャラと、難易度画面の選択中キャラ表示も合わせる
           document.querySelectorAll(".titleCharImg").forEach(function (img) {
             var cid = img.getAttribute("data-char");
@@ -2475,7 +2489,7 @@
           var diffCharImg = document.getElementById("diffCharImg");
           var diffSrc = evil ? CHARACTERS[id].evilChibi : CHARACTERS[id].chibi;
           if (diffCharImg.getAttribute("src") !== diffSrc) diffCharImg.src = diffSrc;
-          document.getElementById("diffCharName").textContent = previewName.textContent;
+          document.getElementById("diffCharName").innerHTML = previewName.innerHTML;
           document.getElementById("diffSkillText").textContent =
             (evil ? "殺意スキル：" : "スキル：") +
             (evil ? CHARACTERS[id].evilSkillName : CHARACTERS[id].skillName);
@@ -2632,7 +2646,7 @@
                  baseShort === "陰湿男子" ? " gloomy" : "");
               chr.textContent = short;
               if (parsed.evil && CHARACTERS[parsed.char]) {
-                chr.title = "殺意の波動に目覚めた" + CHARACTERS[parsed.char].name;
+                chr.title = "殺意の波動に目覚めた\n" + CHARACTERS[parsed.char].name;
               }
               var date = document.createElement("span");
               date.className = "rankDate";
@@ -3589,13 +3603,13 @@
           else if (score >= 450) { rank = "B"; comment = "いい感じ！その調子！"; }
           else if (score >= 250) { rank = "C"; comment = "がんばったね！もう一回いこう"; }
           else { rank = "D"; comment = "つぎはもっと集めようね"; }
-          if (evil) comment = "殺意の波動に目覚めた" + charDef().name + "！ " + comment;
+          if (evil) comment = evilNameHTML(charDef().name, "！ " + comment);
           var endDiffEl = document.getElementById("endDiff");
           endDiffEl.textContent = diffDef().label;
           endDiffEl.className = gameDiff;
           document.getElementById("rankBadge").textContent = rank;
           document.getElementById("finalScore").textContent = score;
-          document.getElementById("endComment").textContent = comment;
+          document.getElementById("endComment").innerHTML = comment;
           document.getElementById("statCaught").textContent = caught;
           document.getElementById("statCombo").textContent = maxCombo;
           document.getElementById("statBest").textContent = best;
