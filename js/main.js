@@ -429,8 +429,10 @@
   }
   /* 殺意フォーム名の表示用HTML: 「殺意の波動に目覚めた」で改行して
      次の行にキャラ名（名前は固定文字列のみなのでそのまま埋め込む） */
-  function evilNameHTML(name, suffix) {
-    return "殺意の波動に目覚めた<br>" + name + (suffix || "");
+  // 表示名HTML（幸子は「ラスボス／幸子」の2行。name自体は保存・読み上げ用に1行のまま）
+  function charNameHTML(def) { return def.nameHtml || def.name; }
+  function evilNameHTML(def, suffix) {
+    return "殺意の波動に目覚めた<br>" + charNameHTML(def) + (suffix || "");
   }
   /* タイトル画面のちびキャラとキャラ選択カードを CHARACTERS から生成する。
      絵の読み込みはタイトル絵だけ即時（HTML側で preload）、
@@ -467,7 +469,8 @@
     var badge = makeEl("span", "checkBadge");
     badge.setAttribute("aria-hidden", "true");
     badge.innerHTML = CHECK_SVG;
-    var name = makeEl("span", "charName" + (def.name.length >= 7 ? " long" : ""), def.name);
+    var name = makeEl("span", "charName" + (def.name.length >= 7 ? " long" : ""));
+    name.innerHTML = charNameHTML(def);
     appendAll(card, [img, badge, name]);
     if (isHiddenLocked(id)) card.style.display = "none";
     charRow.appendChild(card);
@@ -517,8 +520,8 @@
       card.setAttribute("aria-pressed", on ? "true" : "false");
       card.classList.toggle("evil", on && evil);
       entry.img.src = on && evil ? def.evil : def.normal;
-      if (on && evil) entry.name.innerHTML = "殺意<br>" + def.name;
-      else entry.name.textContent = def.name;
+      if (on && evil) entry.name.innerHTML = "殺意<br>" + charNameHTML(def);
+      else entry.name.innerHTML = charNameHTML(def);
       card.setAttribute("aria-label", on && evil
         ? "殺意の波動に目覚めた" + def.name + "（もう一度タップで戻る）。スキル：" + def.evilSkillName + "。" + def.evilSkillDesc
         : def.name + "をえらぶ。スキル：" + def.skillName + "。" + def.skillDesc +
@@ -528,7 +531,7 @@
   function updateSkillBar(id) {
     var def = CHARACTERS[id];
     // 邪悪フォームでは見出しがフルネーム表示になる
-    if (evil) selectLabel.innerHTML = evilNameHTML(def.name, "！");
+    if (evil) selectLabel.innerHTML = evilNameHTML(def, "！");
     else selectLabel.innerHTML = 'キャラをえらんでね <span class="evilHint">（もう一度タップで…？）</span>';
     skillLabel.textContent = evil ? "殺意スキル" : "スキル";
     skillName.textContent = evil ? def.evilSkillName : def.skillName;
@@ -541,8 +544,7 @@
     var previewSrc = evil ? def.evil : def.normal;
     if (previewImg.getAttribute("src") !== previewSrc) previewImg.src = previewSrc;
     previewImg.alt = evil ? def.altEvil : def.altNormal;
-    if (evil) previewName.innerHTML = evilNameHTML(def.name);
-    else previewName.textContent = def.name;
+    previewName.innerHTML = evil ? evilNameHTML(def) : charNameHTML(def);
     // タイトル画面のちびキャラと、難易度画面の選択中キャラ表示も合わせる
     titleCharImgs.forEach(function (entry) {
       var src = entry.id === id && evil ? CHARACTERS[entry.id].evilChibi : CHARACTERS[entry.id].chibi;
@@ -983,11 +985,12 @@
           "破壊の筋肉 波動まで" + Math.ceil(muscleWaveTimer) + "秒") : null,
         musclePullLeft > 0 ? 1 : 1 - muscleWaveTimer / MUSCLE_WAVE_INTERVAL],
       ["mega", megaLeft > 0 ? "超筋肉キャッチ " + Math.ceil(megaLeft) + "秒" : null, megaLeft / 6],
+      ["phoenix", hasEvilSkill("phoenix") && state === "playing" ? "鳳凰の衣装 吸い寄せ中" : null, 1],
       ["shower", showerLeft > 0 ? charDef().specialNameBtn.replace("\n", "") + " のこり" + showerLeft + "個" : null, showerLeft / showerTotal]
     ].forEach(function (pill) { setEffectPill(pill[0], pill[1], pill[2]); });
     updateSpecialBtn();
     girl.classList.toggle("shieldOn", barrierCount > 0 && state === "playing");
-    girl.classList.toggle("magnetOn", magnetLeft > 0 && state === "playing");
+    girl.classList.toggle("magnetOn", (magnetLeft > 0 || hasEvilSkill("phoenix")) && state === "playing");
     var sec = Math.max(0, Math.ceil(timeLeft));
     if (sec !== lastHud.sec) { timeVal.textContent = sec; lastHud.sec = sec; }
     timeBar.style.width = Math.max(0, (timeLeft / totalTime) * 100) + "%";
@@ -1334,16 +1337,22 @@
     if (feverBannerTimer) clearTimeout(feverBannerTimer);
     feverBannerTimer = setTimeout(function () { feverBanner.classList.remove("show"); }, 1550);
   }
-  function startFever() {
+  // duration指定時（鳳凰乱舞の10秒フィーバー）はクールダウン中でも発動し、
+  // すでにフィーバー中なら残り時間を短くしない
+  function startFever(duration) {
+    // duration指定時は必殺技側のバナー／セリフを優先し、フィーバー側の表示は出さない
+    feverLeft = duration ? Math.max(fever ? feverLeft : 0, duration) : FEVER_TIME;
+    feverElapsed = duration ? Math.min(feverElapsed, Math.max(0, FEVER_MAX - duration)) : 0;
     fever = true;
-    feverLeft = FEVER_TIME;
-    feverElapsed = 0;
+    feverCooldown = 0;
     confettiTimer = 0;
     stage.classList.add("fever");
     // 画面に残っているいたずら雲はハートに変身（フィーバー中は減点なし）
     turnCloudsIntoHearts(function (it) { burst(it.x, it.y, 10); });
-    showFeverBanner("フィーバータイム！");
-    say(line("fever"), 2500, null, "fever");
+    if (!duration) {
+      showFeverBanner("フィーバータイム！");
+      say(line("fever"), 2500, null, "fever");
+    }
     sndFever();
     burst(girlX, girlFxY(0.7), 24);
     burst(stageW() * 0.22, stageH() * 0.3, 14);
@@ -1619,20 +1628,19 @@
       if (hasEvilSkill("explode") && it.type === "heart") {
         explodeHeart(it, cx, cy);
       }
-    } else if ((megaLeft > 0 || hasEvilSkill("phoenix")) && !fever) {
-      // 超筋肉キャッチ中／殺意幸子の巨大衣装: 雲も叩き落として得点、コンボも続く
-      var phoenix = hasEvilSkill("phoenix");
+    } else if (megaLeft > 0 && !fever) {
+      // 超筋肉キャッチ中: 雲も叩き落として得点、コンボも続く
       registerCatch();
       var feverStartedM = checkFeverTrigger();
       var smashPts = Math.round(20 * scoreMult());
       score += smashPts;
       burst(cx, cy, 24);
-      floatText(cx, cy - 22, (phoenix ? "衣装で受け止めた！ +" : "叩き落とし！ +") + smashPts, "big");
+      floatText(cx, cy - 22, "叩き落とし！ +" + smashPts, "big");
       bounceGirl("catchBounce");
       sndExplosion();
       shakeStage(5);
       sayUnlessMilestone(feverStartedM, function () {
-        say(phoenix ? "ふふ、雲も衣装の飾りよ" : "フッ、雲など効かん！", 1100);
+        say("フッ、雲など効かん！", 1100);
       });
       vibrate(35);
     } else if (selectedChar === "swordsman" && !fever && (evil || Math.random() < 0.5)) {
@@ -1748,15 +1756,16 @@
         "怨念回収！" + (got.total > 0 ? " +" + got.total : "") + (got.gotPower ? " アイテムも！" : ""), "evil");
       sndGrudge();
     },
-    // ラスボス幸子「紅白・鳳凰乱舞」: 雲を全部ハート化＋ハート大量シャワー
+    // ラスボス幸子「紅白・鳳凰乱舞」: 雲を全部ハート化＋30個シャワー＋10秒フィーバー
     sachiko: function () {
       var turned = turnCloudsIntoHearts(function (it) {
         burst(it.x, it.y, 18, ["#dc2626", "#f59e0b", "#ffffff"]);
       });
-      startShower(18);
+      startShower(30);
+      startFever(10);
       shakeStage(7);
       floatText(stageW() / 2, stageH() * 0.42,
-        "紅白・鳳凰乱舞！" + (turned > 0 ? " 雲" + turned + "個がハートに！" : ""), "big");
+        "紅白・鳳凰乱舞！" + (turned > 0 ? " 雲" + turned + "個がハートに！" : "") + " 10秒フィーバー！", "big");
     }
   };
   function activateSpecial() {
@@ -1846,7 +1855,7 @@
       { min: 0,   rank: "D", comment: "つぎはもっと集めようね" }
     ].filter(function (r) { return score >= r.min; })[0];
     var comment = rankInfo.comment;
-    if (evil) comment = evilNameHTML(charDef().name, "！ " + comment);
+    if (evil) comment = evilNameHTML(charDef(), "！ " + comment);
     endDiffEl.textContent = diffDef().label;
     endDiffEl.className = gameDiff;
     rankBadge.textContent = rankInfo.rank;
@@ -2115,11 +2124,12 @@
     var gTop = stageH() - 34 - girlH();
     var catchTop = gTop + girlH() * 0.04;
     var catchBottom = gTop + girlH() * 0.62;
-    // キャッチ範囲の倍率はキャラ定義側（お姉さん「筋肉キャッチ」1.5倍。
-    // 殺意版「破壊の筋肉」も範囲はそのまま、波動が本命）。
+    // キャッチ範囲の倍率はキャラ定義側（お姉さん1.5倍／幸子は通常2倍・殺意3倍。
+    // 殺意お姉さん「破壊の筋肉」は範囲そのまま、波動が本命）。
     // 邪悪ちび絵は表示幅が違うので、判定の広さは通常時と同等に補正する
+    var catchMult = (evil && charDef().evilCatchMult) || charDef().catchMult || 1;
     var catchHalf = girlW() * 0.40 * (evil ? charDef().evilChibiCatch : 1) *
-      (charDef().catchMult || 1) * (megaLeft > 0 ? 2.2 : 1);
+      catchMult * (megaLeft > 0 ? 2.2 : 1);
     var groundY = stageH() - 46;
 
     var centerX = girlCenterX();
@@ -2157,6 +2167,12 @@
           it.y > catchTop - 280 && it.y < catchBottom + 30) {
         var mdx = centerX - it.x;
         if (Math.abs(mdx) < 250) it.x += mdx * Math.min(1, dt * 3.4);
+      }
+      // 紅白・鳳凰の衣装（殺意幸子）: 良いもの・アイテムが常に衣装へ吸い寄せられる（雲は吸わない）
+      if (hasEvilSkill("phoenix") && TYPES[it.type].good &&
+          it.y > catchTop - 420 && it.y < catchBottom + 30) {
+        var pdx = centerX - it.x;
+        if (Math.abs(pdx) < 340) it.x += pdx * Math.min(1, dt * 2.6);
       }
       // 破壊の筋肉の波動: 良いもの・アイテムは全部引き寄せ、雲は吹き飛ばす
       if (musclePullLeft > 0) {
