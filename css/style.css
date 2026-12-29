@@ -1718,6 +1718,7 @@ body {
 }
 #specialBtnName { font-size: 17px; line-height: 1.2; letter-spacing: 0.02em; padding: 0 4px; text-align: center; white-space: pre-line; }
 #specialBtnPct { font-size: 12px; opacity: 0.95; }
+#specialBtn.ready #specialBtnPct { font-size: 15px; letter-spacing: 0.06em; }
 #specialBtn:disabled { cursor: default; filter: saturate(0.75); }
 #specialBtn.ready { animation: specialReady 0.55s ease-in-out infinite alternate; border-color: #fde047; }
 #specialBtn:active:not(:disabled) { transform: scale(0.93); }
