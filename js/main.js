@@ -407,18 +407,13 @@
   var selectedChar = "lavender";
   var evil = false; // 殺意の波動に目覚めた（邪悪）フォームかどうか
   /* 隠しキャラ（hidden: true）: キャラ選択画面で通常キャラ全員を選択し、
-     殺意フォームも全員分やると出現する。進捗は localStorage に保存
-     （保存キーは既存ユーザーの進捗互換のため heartCatchSachiko のまま）。 */
+     殺意フォームも全員分やると出現する。進捗は保存しない（メモリ上のみ）ので、
+     リロードすると消え、毎回全員分やり直す必要がある。
+     旧バージョンが保存したキーが残っていれば削除しておく。 */
   var BASE_CHAR_ORDER = CHAR_ORDER.filter(function (id) { return !CHARACTERS[id].hidden; });
   var HIDDEN_CHAR_ID = CHAR_ORDER.filter(function (id) { return CHARACTERS[id].hidden; })[0];
   var hiddenUnlock = { normal: [], evil: [], unlocked: false };
-  try {
-    var savedUnlock = JSON.parse(localStorage.getItem("heartCatchSachiko") || "null");
-    if (savedUnlock) hiddenUnlock = savedUnlock;
-  } catch (err) {}
-  function saveHiddenUnlock() {
-    try { localStorage.setItem("heartCatchSachiko", JSON.stringify(hiddenUnlock)); } catch (err) {}
-  }
+  try { localStorage.removeItem("heartCatchSachiko"); } catch (err) {}
   function isHiddenLocked(id) { return CHARACTERS[id].hidden && !hiddenUnlock.unlocked; }
   function visibleCharOrder() {
     return CHAR_ORDER.filter(function (id) { return !isHiddenLocked(id); });
@@ -444,15 +439,17 @@
   var titleCharImgs = [];
   CHAR_ORDER.forEach(function (id) {
     var def = CHARACTERS[id];
-    var titleImg = makeEl("img", "titleCharImg");
-    titleImg.setAttribute("data-char", id);
-    titleImg.setAttribute("fetchpriority", "high");
-    titleImg.alt = "";
-    titleImg.draggable = false;
-    titleImg.src = def.chibi;
-    if (isHiddenLocked(id)) titleImg.style.display = "none";
-    titleChars.appendChild(titleImg);
-    titleCharImgs.push({ id: id, img: titleImg });
+    // 隠しキャラは出現後もタイトル画面には出さない（画像も読み込まない）
+    if (!def.hidden) {
+      var titleImg = makeEl("img", "titleCharImg");
+      titleImg.setAttribute("data-char", id);
+      titleImg.setAttribute("fetchpriority", "high");
+      titleImg.alt = "";
+      titleImg.draggable = false;
+      titleImg.src = def.chibi;
+      titleChars.appendChild(titleImg);
+      titleCharImgs.push({ id: id, img: titleImg });
+    }
 
     var card = makeEl("button", "charCard");
     card.type = "button";
@@ -582,15 +579,11 @@
   }
   function revealHiddenChar() {
     hiddenUnlock.unlocked = true;
-    saveHiddenUnlock();
     charCards.forEach(function (entry) {
       if (entry.id === HIDDEN_CHAR_ID) {
         entry.card.style.display = "";
         restartClass(entry.card, "pop");
       }
-    });
-    titleCharImgs.forEach(function (entry) {
-      if (entry.id === HIDDEN_CHAR_ID) entry.img.style.display = "";
     });
     showEvilBanner("隠しキャラ「" + CHARACTERS[HIDDEN_CHAR_ID].name + "」出現！", 2400);
     evilFlash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 800, easing: "ease-out" });
@@ -607,7 +600,6 @@
     if (hiddenUnlock.unlocked || BASE_CHAR_ORDER.indexOf(id) < 0) return false;
     var list = evil ? hiddenUnlock.evil : hiddenUnlock.normal;
     if (list.indexOf(id) < 0) list.push(id);
-    saveHiddenUnlock();
     return BASE_CHAR_ORDER.every(function (cid) {
       return hiddenUnlock.normal.indexOf(cid) >= 0 && hiddenUnlock.evil.indexOf(cid) >= 0;
     });
