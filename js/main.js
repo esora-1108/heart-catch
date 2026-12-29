@@ -413,6 +413,20 @@
   var CHAR_ORDER = HC_DATA.CHAR_ORDER;
   var selectedChar = "lavender";
   var evil = false; // 殺意の波動に目覚めた（邪悪）フォームかどうか
+  /* 隠しキャラ「ラスボス幸子」: キャラ選択画面で通常4キャラ全員を選択し、
+     殺意フォームも全員分やると出現する。進捗は localStorage に保存。 */
+  var BASE_CHAR_ORDER = CHAR_ORDER.filter(function (id) { return !CHARACTERS[id].hidden; });
+  var sachikoUnlock = { normal: [], evil: [], unlocked: false };
+  try {
+    var savedUnlock = JSON.parse(localStorage.getItem("heartCatchSachiko") || "null");
+    if (savedUnlock) sachikoUnlock = savedUnlock;
+  } catch (err) {}
+  function saveSachikoUnlock() {
+    try { localStorage.setItem("heartCatchSachiko", JSON.stringify(sachikoUnlock)); } catch (err) {}
+  }
+  function visibleCharOrder() {
+    return CHAR_ORDER.filter(function (id) { return !CHARACTERS[id].hidden || sachikoUnlock.unlocked; });
+  }
   function charDef() { return CHARACTERS[selectedChar]; }
   function line(key) { return charDef().lines[key]; }
   // 選択中キャラが殺意フォームで、指定の殺意スキルを持つか
@@ -440,6 +454,7 @@
     titleImg.alt = "";
     titleImg.draggable = false;
     titleImg.src = def.chibi;
+    if (def.hidden && !sachikoUnlock.unlocked) titleImg.style.display = "none";
     titleChars.appendChild(titleImg);
     titleCharImgs.push(titleImg);
 
@@ -460,6 +475,7 @@
     badge.innerHTML = CHECK_SVG;
     var name = makeEl("span", "charName" + (def.name.length >= 7 ? " long" : ""), def.name);
     appendAll(card, [img, badge, name]);
+    if (def.hidden && !sachikoUnlock.unlocked) card.style.display = "none";
     charRow.appendChild(card);
     charCards.push(card);
   });
@@ -566,6 +582,41 @@
     preloadVoiceKinds(id, ["start"]);
     scheduleIdleVoices(id);
   }
+  function revealSachiko() {
+    sachikoUnlock.unlocked = true;
+    saveSachikoUnlock();
+    charCards.forEach(function (card) {
+      if (card.getAttribute("data-char") === "sachiko") {
+        card.style.display = "";
+        restartClass(card, "pop");
+      }
+    });
+    titleCharImgs.forEach(function (img) {
+      if (img.getAttribute("data-char") === "sachiko") img.style.display = "";
+    });
+    evilBanner.textContent = "隠しキャラ「ラスボス幸子」出現！";
+    restartClass(evilBanner, "show");
+    if (evilBannerTimer) clearTimeout(evilBannerTimer);
+    evilBannerTimer = setTimeout(function () { evilBanner.classList.remove("show"); }, 2400);
+    evilFlash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 800, easing: "ease-out" });
+    sndSpecialReady();
+    vibrate([60, 40, 60, 40, 120]);
+    var sr = stage.getBoundingClientRect();
+    burst(sr.width / 2, sr.height * 0.35, 46,
+      ["#dc2626", "#f59e0b", "#ffffff", "#f472b6"],
+      { sizeSpread: 14, distBase: 60, distSpread: 120, lift: 50, durBase: 700, durSpread: 400 });
+    selectChar("sachiko", true);
+    playVoice("start");
+  }
+  function recordCharSelect(id) {
+    if (sachikoUnlock.unlocked || BASE_CHAR_ORDER.indexOf(id) < 0) return false;
+    var list = evil ? sachikoUnlock.evil : sachikoUnlock.normal;
+    if (list.indexOf(id) < 0) list.push(id);
+    saveSachikoUnlock();
+    return BASE_CHAR_ORDER.every(function (cid) {
+      return sachikoUnlock.normal.indexOf(cid) >= 0 && sachikoUnlock.evil.indexOf(cid) >= 0;
+    });
+  }
   charCards.forEach(function (card) {
     card.addEventListener("click", function () {
       ensureAudio();
@@ -578,6 +629,7 @@
       } else {
         selectChar(id, true);
       }
+      if (recordCharSelect(id)) { revealSachiko(); return; }
       // 選択した瞬間にそのキャラの声でしゃべる（start音声）。
       // 連続タップ時は playVoice が前の再生を止めて切り替える。
       // 音オフ時は playVoice 側で鳴らさない。
@@ -633,7 +685,7 @@
   var SPECIAL_MAX = 100;
   var specialGauge = 0, suppressSpecialGain = false;
   var megaLeft = 0;        // お姉さん「超筋肉キャッチ」
-  var showerLeft = 0, showerTimer = 0; // ラベンダー「ハートシャワー」残り個数
+  var showerLeft = 0, showerTimer = 0, showerTotal = 12; // ハートシャワー／鳳凰乱舞の残り個数
   // 殺意フォーム時は言葉ではなく叫び声（evil- 付き）のボイスを使う
   function specialVoiceKind(ready) {
     return (evil ? "evil-special" : "special") + (ready ? "-ready" : "");
@@ -927,7 +979,7 @@
           "破壊の筋肉 波動まで" + Math.ceil(muscleWaveTimer) + "秒") : null,
         musclePullLeft > 0 ? 1 : 1 - muscleWaveTimer / MUSCLE_WAVE_INTERVAL],
       ["mega", megaLeft > 0 ? "超筋肉キャッチ " + Math.ceil(megaLeft) + "秒" : null, megaLeft / 6],
-      ["shower", showerLeft > 0 ? "ハートシャワー のこり" + showerLeft + "個" : null, showerLeft / 12]
+      ["shower", showerLeft > 0 ? (selectedChar === "sachiko" ? "鳳凰乱舞" : "ハートシャワー") + " のこり" + showerLeft + "個" : null, showerLeft / showerTotal]
     ].forEach(function (pill) { setEffectPill(pill[0], pill[1], pill[2]); });
     updateSpecialBtn();
     girl.classList.toggle("shieldOn", barrierCount > 0 && state === "playing");
@@ -1556,18 +1608,20 @@
       if (hasEvilSkill("explode") && it.type === "heart") {
         explodeHeart(it, cx, cy);
       }
-    } else if (megaLeft > 0 && !fever) {
-      // 超筋肉キャッチ中: 雲も叩き落として得点、コンボも続く
+    } else if ((megaLeft > 0 || hasEvilSkill("phoenix")) && !fever) {
+      // 超筋肉キャッチ中／殺意幸子の巨大衣装: 雲も叩き落として得点、コンボも続く
       registerCatch();
       var feverStartedM = checkFeverTrigger();
       var smashPts = Math.round(20 * scoreMult());
       score += smashPts;
       burst(cx, cy, 24);
-      floatText(cx, cy - 22, "叩き落とし！ +" + smashPts, "big");
+      floatText(cx, cy - 22, (hasEvilSkill("phoenix") ? "衣装で受け止めた！ +" : "叩き落とし！ +") + smashPts, "big");
       bounceGirl("catchBounce");
       sndExplosion();
       shakeStage(5);
-      sayUnlessMilestone(feverStartedM, function () { say("フッ、雲など効かん！", 1100); });
+      sayUnlessMilestone(feverStartedM, function () {
+        say(hasEvilSkill("phoenix") ? "ふふ、雲も衣装の飾りよ" : "フッ、雲など効かん！", 1100);
+      });
       vibrate(35);
     } else if (selectedChar === "swordsman" && !fever && (evil || Math.random() < 0.5)) {
       if (evil) {
@@ -1663,7 +1717,7 @@
   /* キャラ別必殺技の効果（共通演出は activateSpecial 側） */
   var SPECIAL_ACTIONS = {
     // ラベンダー「ハートシャワー」: 良いものが12個降ってくる
-    lavender: function () { showerLeft = 12; showerTimer = 0; },
+    lavender: function () { showerLeft = showerTotal = 12; showerTimer = 0; },
     // 座頭市「一閃・雲斬り」: 画面上の雲を全部斬ってハートに変える（得点はキャッチ時）
     swordsman: function () {
       var slashed = 0;
@@ -1689,6 +1743,21 @@
     gloomy: function () {
       collectAllSpecial();
       sndGrudge();
+    },
+    // ラスボス幸子「紅白・鳳凰乱舞」: 雲を全部ハート化＋ハート大量シャワー
+    sachiko: function () {
+      var turned = 0;
+      items.forEach(function (it) {
+        if (it.type !== "cloud") return;
+        burst(it.x, it.y, 18, ["#dc2626", "#f59e0b", "#ffffff"]);
+        turnIntoHeart(it);
+        turned++;
+      });
+      showerLeft = showerTotal = 18;
+      showerTimer = 0;
+      shakeStage(7);
+      floatText(stageW() / 2, stageH() * 0.42,
+        "紅白・鳳凰乱舞！" + (turned > 0 ? " 雲" + turned + "個がハートに！" : ""), "big");
     }
   };
   function activateSpecial() {
@@ -1952,9 +2021,10 @@
     keys[e.key] = true;
     if (state === "ready" && menuScreen === "char" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       ensureAudio();
-      var idx = CHAR_ORDER.indexOf(selectedChar);
+      var order = visibleCharOrder();
+      var idx = order.indexOf(selectedChar);
       var step = e.key === "ArrowLeft" ? -1 : 1;
-      selectChar(CHAR_ORDER[(idx + step + CHAR_ORDER.length) % CHAR_ORDER.length], true);
+      selectChar(order[(idx + step + order.length) % order.length], true);
       playVoice("start"); // 矢印キーで切り替えた時もタップ選択と同じくしゃべる
     }
     // リザルト画面では左右キーでもキャラを回せる
@@ -2174,7 +2244,7 @@
      優先順: キャラ選択の立ち絵 → 選択中キャラのちび／殺意／リザルト絵 → ボイス。 */
   preloadVoiceKinds(selectedChar, ["start"]);
   scheduleIdle(function () {
-    preloadImages(CHAR_ORDER.map(function (id) { return CHARACTERS[id].normal; }));
+    preloadImages(visibleCharOrder().map(function (id) { return CHARACTERS[id].normal; }));
     preloadImages(charImageSrcs(charDef(),
       ["chibi", "evil", "evilChibi", "guts", "down"]));
     preloadVoices(selectedChar);

@@ -172,9 +172,51 @@
         endGood: "……まあまあ、かな",
         endOk: "……おつかれ、さま"
       }
+    }    ,
+    // 隠しキャラ: 通常4キャラ全員選択＋殺意フォーム全員分で出現（main.js側で制御）
+    sachiko: {
+      name: "ラスボス幸子",
+      shortName: "幸子",
+      hidden: true,
+      evilSkill: "phoenix", // 紅白・鳳凰の衣装
+      catchMult: 2,
+      normal: "assets/images/sachiko-normal.webp",
+      evil: "assets/images/sachiko-evil.webp",
+      altEvil: "殺意の波動に目覚めたラスボス幸子（白目で髪が逆立ち、ボロボロの巨大衣装に赤黒いオーラ）",
+      evilSkillName: "紅白・鳳凰の衣装",
+      evilSkillDesc: "キャッチ範囲2倍＋雲も得点に変える！",
+      chibi: "assets/images/sachiko-chibi.webp",
+      evilChibi: "assets/images/sachiko-evil-chibi.webp",
+      altEvilChibi: "殺意の波動に目覚めた2頭身のラスボス幸子（白目で髪が逆立ち、赤黒い炎）",
+      evilChibiCatch: 1,
+      altNormal: "紅白の巨大で豪華な衣装に鳳凰を背負った演歌歌手ラスボス幸子",
+      altChibi: "2頭身のラスボス幸子",
+      catchOffset: 0,
+      voicePrefix: "sachiko",
+      skillName: "巨大衣装キャッチ",
+      specialName: "紅白・鳳凰乱舞",
+      specialNameBtn: "鳳凰\n乱舞",
+      specialDesc: "ハート大量＋雲を全部ハートに変える",
+      specialLine: "必殺！紅白・鳳凰乱舞！",
+      skillDesc: "衣装が巨大！キャッチ範囲が2倍広い",
+      lines: {
+        select: "私を呼んだのは誰かしら",
+        start: "さあ、紅白の舞台よ。全部受け止めてあげるわ。",
+        star: "あら、お星さま。私にふさわしいわね",
+        cloud: "痛ってぇ！",
+        miss: "あら、逃げちゃったのね",
+        fever: "フィーバーよ！鳳凰よ、舞い上がりなさい！",
+        time: "あと10秒。フィナーレを飾りなさい。",
+        combo20: "20コンボ！大トリの貫禄ね",
+        combo30: "30コンボ！紅白の女王よ！",
+        endGuts: "当然よ。大トリは私なの。",
+        endDown: "あら……衣装が重かっただけよ。",
+        endGood: "ふふ、華やかだったでしょう",
+        endOk: "おつかれさま。いい舞台だったわ"
+      }
     }
   };
-  var CHAR_ORDER = ["lavender", "swordsman", "oneesan", "gloomy"];
+  var CHAR_ORDER = ["lavender", "swordsman", "oneesan", "gloomy", "sachiko"];
 
   HC.CHARACTERS = CHARACTERS;
   HC.CHAR_ORDER = CHAR_ORDER;

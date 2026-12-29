@@ -1728,3 +1728,21 @@ body {
 }
 #stage.evil #specialGaugeFill { background: linear-gradient(180deg, #f87171, #7f1d1d); }
 @media (prefers-reduced-motion: reduce) { #specialBtn.ready { animation: none; } }
+
+/* ---------- 隠しキャラ「ラスボス幸子」: 紅白＋金 ---------- */
+#stage[data-char="sachiko"] {
+  --accent: #dc2626; --accent-deep: #b91c1c;
+  --accent-border: rgba(220, 38, 38, 0.65);
+  background: linear-gradient(180deg, #fde8e8 0%, #fff1e0 34%, #ffe4ec 68%, #fff8ee 100%);
+}
+#stage[data-char="sachiko"] #ground path:first-child { fill: #f3c1c1; }
+#stage[data-char="sachiko"] #ground path:nth-child(2) { fill: #e79a9a; }
+#stage[data-char="sachiko"] .girlDepth.d1 { background: #dc2626; }
+#stage[data-char="sachiko"] .girlDepth.d2 { background: #7f1d1d; }
+#stage[data-char="sachiko"] #girl { width: clamp(160px, 44%, 224px); }
+#stage[data-char="sachiko"][data-state="ended"] #girl { width: clamp(112px, 31%, 144px); }
+.charCard[data-char="sachiko"] .checkBadge { background: #dc2626; box-shadow: 0 5px 14px rgba(220,38,38,0.5); }
+.charCard[data-char="sachiko"][aria-pressed="true"] {
+  box-shadow: 0 16px 36px rgba(220,38,38,0.35), inset 0 0 0 2.5px rgba(245,158,11,0.8);
+}
+.charCard[data-char="sachiko"][aria-pressed="true"] .charName { background: #dc2626; }
