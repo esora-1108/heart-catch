@@ -272,50 +272,65 @@
     o.connect(g); g.connect(masterGain);
     o.start(t); o.stop(t + dur + 0.02);
   }
-  /* 必殺ゲージ満タン: ドラムロール(加速・クレッシェンド)→ファンファーレ和音 */
+  /* スイープ音: 周波数を滑らかに上げ下げし、うねり(トレモロ)を付けられる */
+  function sweepTone(f0, f1, dur, type, vol, delay, tremoloHz, filterF0, filterF1) {
+    if (!soundOn || !audioCtx) return;
+    var t = audioCtx.currentTime + (delay || 0);
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    var f = audioCtx.createBiquadFilter();
+    o.type = type || "sawtooth";
+    o.frequency.setValueAtTime(Math.max(20, f0), t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    f.type = "lowpass"; f.Q.value = 6;
+    f.frequency.setValueAtTime(filterF0 || 800, t);
+    f.frequency.exponentialRampToValueAtTime(filterF1 || 4000, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.75);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    if (tremoloHz) {
+      var lfo = audioCtx.createOscillator(), lg = audioCtx.createGain();
+      lfo.type = "sine"; lfo.frequency.setValueAtTime(tremoloHz * 0.4, t);
+      lfo.frequency.exponentialRampToValueAtTime(tremoloHz, t + dur);
+      lg.gain.value = vol * 0.45;
+      lfo.connect(lg); lg.connect(g.gain);
+      lfo.start(t); lfo.stop(t + dur + 0.02);
+    }
+    o.connect(f); f.connect(g); g.connect(masterGain);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  /* 必殺ゲージ満タン: エネルギーが溜まる上昇スイープ→キーンと決め音 */
   function sndSpecialReady() {
     if (!soundOn) return;
     playWhenRunning(function () {
-      // ドラムロール: 間隔が詰まっていく打撃＋スネア風ノイズ
-      var t = 0, gap = 0.085;
-      for (var i = 0; i < 11; i++) {
-        var v = 0.14 + i * 0.035; // だんだん大きく
-        drumHit(v, t, 210, 70, 0.11);
-        noiseHit(0.055, v * 0.75, t, "bandpass", 2100, 0.7);
-        t += gap; gap = Math.max(0.032, gap * 0.86);
-      }
-      // 締めの大太鼓＋シンバル風ノイズ
-      drumHit(0.62, t, 170, 42, 0.55);
-      noiseHit(0.7, 0.2, t, "highpass", 5200, 0.5);
-      // ファンファーレ: ブラス風(sawtooth+square)の和音を「タ・タ・ター」
-      [0, 0.16, 0.32].forEach(function (off, k) {
-        var dur = k === 2 ? 0.75 : 0.15, vol = k === 2 ? 0.2 : 0.15;
-        [261.63, 329.63, 392, 523.25].forEach(function (fq) {
-          tone(fq, dur, "sawtooth", vol, t + off);
-          tone(fq * 2, dur, "square", vol * 0.32, t + off);
-        });
+      // 低音から駆け上がるうねり（デチューンした2本で厚み）
+      sweepTone(70, 1400, 0.85, "sawtooth", 0.16, 0, 22, 300, 5200);
+      sweepTone(105, 2100, 0.85, "square", 0.07, 0, 27, 500, 7000);
+      sweepTone(35, 700, 0.85, "sine", 0.22, 0, 14, 200, 1600);
+      // 頂点でキーン: 高い倍音を長く響かせる決め音
+      [2093, 3135.96, 4186].forEach(function (fq, i) {
+        tone(fq, 1.0 - i * 0.18, "sine", 0.16 - i * 0.035, 0.85);
       });
+      noiseHit(0.55, 0.1, 0.85, "highpass", 7500, 0.5);
+      drumHit(0.4, 0.85, 160, 45, 0.5);
     });
   }
-  /* 必殺技発動（キャラ共通）: 低音ドーン＋金属的ヒット＋爆発ノイズ */
+  /* 必殺技発動: ためたエネルギーの解放＝爆発＋下降スイープ＋衝撃 */
   function sndSpecialActivate() {
     if (!soundOn) return;
     playWhenRunning(function () {
-      // ドーン: 超低音のピッチ降下＋低域ノイズの爆発
-      drumHit(0.85, 0, 130, 28, 1.15);
-      drumHit(0.5, 0.02, 95, 34, 0.9);
-      noiseHit(0.85, 0.5, 0, "lowpass", 420, 0.6);
-      noiseHit(0.28, 0.3, 0, "bandpass", 900, 0.5);
-      // 金属的ヒット: 非整数倍音(鐘/鉄板風)を重ねる
-      [1244.5, 1867.7, 2630.1, 3521.6, 4978.2].forEach(function (fq, i) {
-        tone(fq, 0.9 - i * 0.11, i % 2 ? "square" : "sine", 0.16 - i * 0.018, 0.01);
+      // 解放の瞬間: 爆発ノイズ＋超低音の衝撃
+      drumHit(0.95, 0, 150, 26, 1.25);
+      drumHit(0.55, 0.02, 100, 32, 0.95);
+      noiseHit(0.9, 0.55, 0, "lowpass", 500, 0.6);
+      noiseHit(0.35, 0.32, 0, "bandpass", 1100, 0.5);
+      // エネルギーが放たれる下降スイープ
+      sweepTone(2400, 90, 0.75, "sawtooth", 0.18, 0, 30, 8000, 250);
+      sweepTone(3600, 140, 0.65, "square", 0.08, 0.02, 36, 9000, 400);
+      // 衝撃の余韻: 金属的な響き
+      [1567.98, 2349.3, 3521.6].forEach(function (fq, i) {
+        tone(fq, 0.85 - i * 0.15, "sine", 0.1 - i * 0.02, 0.03);
       });
-      noiseHit(0.5, 0.16, 0.01, "highpass", 6500, 0.5); // シャーン
-      // 0.22秒後にもう一発、少し低く重ねて余韻を厚く
-      drumHit(0.55, 0.22, 105, 30, 0.9);
-      [932.3, 1396.9, 2093.7, 2960.4].forEach(function (fq, i) {
-        tone(fq, 0.8 - i * 0.1, i % 2 ? "square" : "sine", 0.12 - i * 0.015, 0.23);
-      });
+      drumHit(0.5, 0.28, 110, 30, 0.9);
     });
   }
   function sndBarrier() { tones([[659.25, 0.2, "sine", 0.2], [987.77, 0.3, "sine", 0.18, 0.08]]); }
