@@ -122,10 +122,10 @@
 
   /* ---------- item artwork (inline SVG) ---------- */
   var HC_DATA = window.HeartCatchData;
-        var ART = HC_DATA.ART;
-        var TYPES = HC_DATA.TYPES;
-        var BASIC_TYPES = HC_DATA.BASIC_TYPES;
-        var POWER_TYPES = HC_DATA.POWER_TYPES;
+  var ART = HC_DATA.ART;
+  var TYPES = HC_DATA.TYPES;
+  var BASIC_TYPES = HC_DATA.BASIC_TYPES;
+  var POWER_TYPES = HC_DATA.POWER_TYPES;
 
   function itemIcon(type) {
     var ico = makeEl("span", "ico");
@@ -272,32 +272,6 @@
     o.connect(g); g.connect(masterGain);
     o.start(t); o.stop(t + dur + 0.02);
   }
-  /* スイープ音: 周波数を滑らかに上げ下げし、うねり(トレモロ)を付けられる */
-  function sweepTone(f0, f1, dur, type, vol, delay, tremoloHz, filterF0, filterF1) {
-    if (!soundOn || !audioCtx) return;
-    var t = audioCtx.currentTime + (delay || 0);
-    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
-    var f = audioCtx.createBiquadFilter();
-    o.type = type || "sawtooth";
-    o.frequency.setValueAtTime(Math.max(20, f0), t);
-    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    f.type = "lowpass"; f.Q.value = 6;
-    f.frequency.setValueAtTime(filterF0 || 800, t);
-    f.frequency.exponentialRampToValueAtTime(filterF1 || 4000, t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.75);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    if (tremoloHz) {
-      var lfo = audioCtx.createOscillator(), lg = audioCtx.createGain();
-      lfo.type = "sine"; lfo.frequency.setValueAtTime(tremoloHz * 0.4, t);
-      lfo.frequency.exponentialRampToValueAtTime(tremoloHz, t + dur);
-      lg.gain.value = vol * 0.45;
-      lfo.connect(lg); lg.connect(g.gain);
-      lfo.start(t); lfo.stop(t + dur + 0.02);
-    }
-    o.connect(f); f.connect(g); g.connect(masterGain);
-    o.start(t); o.stop(t + dur + 0.02);
-  }
   /* 必殺ゲージ満タン: キャラ声が主役、合成音は控えめな補助のキラッだけ */
   function sndSpecialReady() {
     if (!soundOn) return;
@@ -352,8 +326,8 @@
      （座頭市は本物のおじさんっぽい渋い声）。キャッチ毎の短いセリフは
      読み上げず吹き出しのみ。再生に失敗してもゲームは止まらない。 */
   var VOICE_KINDS = HC_DATA.VOICE_KINDS;
-        var VOICE_PRIORITY = HC_DATA.VOICE_PRIORITY;
-        var VOICE_DATA = HC_DATA.VOICE_DATA;
+  var VOICE_PRIORITY = HC_DATA.VOICE_PRIORITY;
+  var VOICE_DATA = HC_DATA.VOICE_DATA;
   var voiceCache = {}; // "girl-start" / "pain" -> Audio
   var currentVoice = null, currentVoiceKind = null, currentVoicePriority = 0, lastPainAt = 0;
   function voiceAudio(charId, kind) {
@@ -434,7 +408,7 @@
   // Select and result screens show the regular character;
   // during play the 2-head chibi version.
   var CHARACTERS = HC_DATA.CHARACTERS;
-        var CHAR_ORDER = HC_DATA.CHAR_ORDER;
+  var CHAR_ORDER = HC_DATA.CHAR_ORDER;
   var selectedChar = "lavender";
   var evil = false; // 殺意の波動に目覚めた（邪悪）フォームかどうか
   function charDef() { return CHARACTERS[selectedChar]; }
@@ -614,7 +588,7 @@
   /* 難易度: かんたん=60秒・ゆっくり・雲少なめ / ふつう=今まで通り45秒
      むずかしい=45秒・速い・雲多め・得点1.5倍 */
   var DIFFS = HC_DATA.DIFFS;
-        var DIFF_ORDER = HC_DATA.DIFF_ORDER;
+  var DIFF_ORDER = HC_DATA.DIFF_ORDER;
   var selectedDiff = "normal"; // タイトルで選んでいる難易度
   var gameDiff = "normal";     // プレイ中の難易度（途中で変えない）
   function diffDef() { return DIFFS[gameDiff]; }
@@ -658,13 +632,17 @@
   var specialGauge = 0, suppressSpecialGain = false;
   var megaLeft = 0;        // お姉さん「超筋肉キャッチ」
   var showerLeft = 0, showerTimer = 0; // ラベンダー「ハートシャワー」残り個数
+  // 殺意フォーム時は言葉ではなく叫び声（evil- 付き）のボイスを使う
+  function specialVoiceKind(ready) {
+    return (evil ? "evil-special" : "special") + (ready ? "-ready" : "");
+  }
   function gainSpecial(amount) {
     if (suppressSpecialGain || state !== "playing") return;
     var before = specialGauge;
     specialGauge = Math.min(SPECIAL_MAX, specialGauge + amount * (fever ? 0.5 : 1));
     if (before < SPECIAL_MAX && specialGauge >= SPECIAL_MAX) {
       sndSpecialReady();
-      playVoice(evil ? "evil-special-ready" : "special-ready");
+      playVoice(specialVoiceKind(true));
       floatText(stageW() / 2, stageH() * 0.34, "必殺技 OK！", "big");
       vibrate([30, 30, 60]);
     }
@@ -862,6 +840,10 @@
   function stageH() { return stage.clientHeight; }
   function girlW() { return girl.offsetWidth; }
   function girlH() { return girl.offsetHeight; }
+  // キャッチ判定の中心X（キャラごとの絵のずれ catchOffset を含む）
+  function girlCenterX() { return girlX + girlW() * charDef().catchOffset; }
+  // キャラの体まわりのエフェクト位置Y（ratio: 足元からの高さ割合）
+  function girlFxY(ratio) { return stageH() - 34 - girlH() * ratio; }
 
   function placeGirl() {
     var half = girlW() / 2;
@@ -871,7 +853,7 @@
     girl.style.transform = "translateX(-50%) rotate(" + tilt.toFixed(2) + "deg)";
     // speech bubble follows the body centre, clamped inside stage
     var halfSpeech = speech.offsetWidth / 2 + 6;
-    var sx = clamp(girlX + girlW() * charDef().catchOffset, halfSpeech, stageW() - halfSpeech);
+    var sx = clamp(girlCenterX(), halfSpeech, stageW() - halfSpeech);
     speech.style.left = sx + "px";
     speech.style.top = (girl.offsetTop - 12) + "px";
   }
@@ -941,9 +923,7 @@
       ["muscle",
         muscleOn ? (musclePullLeft > 0 ? "破壊の筋肉 波動発動中！" :
           "破壊の筋肉 波動まで" + Math.ceil(muscleWaveTimer) + "秒") : null,
-        musclePullLeft > 0 ? 1 : 1 - muscleWaveTimer / MUSCLE_WAVE_INTERVAL]
-    ].forEach(function (pill) { setEffectPill(pill[0], pill[1], pill[2]); });
-    [
+        musclePullLeft > 0 ? 1 : 1 - muscleWaveTimer / MUSCLE_WAVE_INTERVAL],
       ["mega", megaLeft > 0 ? "超筋肉キャッチ " + Math.ceil(megaLeft) + "秒" : null, megaLeft / 6],
       ["shower", showerLeft > 0 ? "ハートシャワー のこり" + showerLeft + "個" : null, showerLeft / 12]
     ].forEach(function (pill) { setEffectPill(pill[0], pill[1], pill[2]); });
@@ -959,6 +939,7 @@
   /* ---------- fx ---------- */
   var PARTICLE_COLORS = ["#f472b6", "#fbbf24", "#a78bfa", "#fff", "#f9a8d4"];
   var EVIL_PARTICLE_COLORS = ["#dc2626", "#7f1d1d", "#111827", "#fca5a5", "#f59e0b"];
+  function particleColors() { return evil ? EVIL_PARTICLE_COLORS : PARTICLE_COLORS; }
   /* 星型パーティクルを放射状に飛ばす。opts で大きさ・距離・速さを変えられる
      （変身演出は少し大きく遠くまで）。 */
   function burst(x, y, n, colors, opts) {
@@ -1310,7 +1291,7 @@
     showFeverBanner("フィーバータイム！");
     say(line("fever"), 2500, null, "fever");
     sndFever();
-    burst(girlX, stageH() - 34 - girlH() * 0.7, 24);
+    burst(girlX, girlFxY(0.7), 24);
     burst(stageW() * 0.22, stageH() * 0.3, 14);
     burst(stageW() * 0.78, stageH() * 0.3, 14);
     vibrate([40, 40, 90]);
@@ -1474,6 +1455,31 @@
     say(combo + "コンボ！", 2400, null, "combo");
     return true;
   }
+  /* フィーバー発動・コンボ節目のセリフが優先。どちらも無ければ fallback を出す */
+  function sayUnlessMilestone(feverStarted, fallback) {
+    if (!feverStarted && !sayComboMilestone()) fallback();
+  }
+  /* まとめて回収（滅殺ハートの巻き込み・怨念回収で共用）:
+     対象を画面から消してコンボ・得点・アイテム効果に変える。
+     良いものの得点倍率は goodMult（キャラ倍率など）、雲は20点。
+     戻り値 { total, gotPower }。スコア加算と表示は呼び出し側。 */
+  function collectMany(targets, goodMult) {
+    var total = 0, gotPower = false;
+    targets.forEach(function (it) {
+      var idx = items.indexOf(it);
+      if (idx < 0) return; // フィーバー発動などで既に消えていたら飛ばす
+      items.splice(idx, 1);
+      var info = TYPES[it.type];
+      burst(it.x, it.y, 13, EVIL_PARTICLE_COLORS);
+      removeItem(it);
+      registerCatch();
+      if (info.power) { applyPower(it.type); gotPower = true; }
+      else if (info.good) total += Math.round(info.pts * goodMult * scoreMult());
+      else total += Math.round(20 * scoreMult()); // 雲も得点に変える
+      checkFeverTrigger();
+    });
+    return { total: total, gotPower: gotPower };
+  }
   /* 滅殺ハート（殺意ラベンダー）: ハートを取ると爆発し、周囲のものを
      巻き込んで得点・効果にする。巻き込んだハートで連鎖爆発はしない。 */
   var EXPLOSION_RADIUS = 170;
@@ -1486,28 +1492,10 @@
       return dx * dx + dy * dy <= EXPLOSION_RADIUS * EXPLOSION_RADIUS;
     });
     if (victims.length === 0) return;
-    var total = 0, gotPower = false;
-    victims.forEach(function (victim) {
-      var idx = items.indexOf(victim);
-      if (idx < 0) return; // フィーバー発動などで既に消えていたら飛ばす
-      items.splice(idx, 1);
-      var info = TYPES[victim.type];
-      burst(victim.x, victim.y, 13, EVIL_PARTICLE_COLORS);
-      removeItem(victim);
-      registerCatch();
-      if (info.power) {
-        applyPower(victim.type);
-        gotPower = true;
-      } else if (info.good) {
-        total += Math.round(info.pts * 1.5 * scoreMult());
-      } else {
-        total += Math.round(20 * scoreMult()); // 雲も滅殺して得点
-      }
-      checkFeverTrigger();
-    });
-    score += total;
+    var got = collectMany(victims, 1.5);
+    score += got.total;
     floatText(cx, cy - 64,
-      "滅殺！" + (total > 0 ? " +" + total : "") + (gotPower ? " アイテムも！" : ""),
+      "滅殺！" + (got.total > 0 ? " +" + got.total : "") + (got.gotPower ? " アイテムも！" : ""),
       "evil");
     shakeStage(6);
     vibrate([30, 30, 60]);
@@ -1516,8 +1504,8 @@
      良いもの・アイテムを全部引き寄せる（雲は吹き飛ばす）。 */
   function triggerMuscleWave() {
     musclePullLeft = 0.9;
-    var cx = girlX + girlW() * charDef().catchOffset;
-    var cy = stageH() - 34 - girlH() * 0.55;
+    var cx = girlCenterX();
+    var cy = girlFxY(0.55);
     muscleWaveFx(cx, cy);
     shakeStage(9);
     floatText(cx, cy - girlH() * 0.62, "破壊の筋肉！", "evil");
@@ -1539,9 +1527,9 @@
       bounceGirl("catchBounce");
       sndPower();
       // アイテム取得で item ボイス。コンボ節目と重なったら combo を優先する
-      if (!feverStartedP && !sayComboMilestone()) {
+      sayUnlessMilestone(feverStartedP, function () {
         say(info.name + "ゲット！", 2200, null, "item");
-      }
+      });
       vibrate(35);
     } else if (info.good) {
       registerCatch();
@@ -1557,12 +1545,12 @@
       bounceGirl("catchBounce");
       if (it.type === "star") sndStar();
       else sndCatch(combo);
-      if (!feverStarted && !sayComboMilestone()) {
+      sayUnlessMilestone(feverStarted, function () {
         if (combo === 20) say(line("combo20"), 1500);
         else if (combo === 30) say(line("combo30"), 1500);
         else if (combo > 0 && combo % 15 === 0) say(combo + "コンボ！", 1300);
         else if (it.type === "star") say(line("star"), 1200);
-      }
+      });
       if (hasEvilSkill("explode") && it.type === "heart") {
         explodeHeart(it, cx, cy);
       }
@@ -1577,7 +1565,7 @@
       bounceGirl("catchBounce");
       sndExplosion();
       shakeStage(5);
-      if (!feverStartedM && !sayComboMilestone()) say("フッ、雲など効かん！", 1100);
+      sayUnlessMilestone(feverStartedM, function () { say("フッ、雲など効かん！", 1100); });
       vibrate(35);
     } else if (selectedChar === "swordsman" && !fever && (evil || Math.random() < 0.5)) {
       if (evil) {
@@ -1609,7 +1597,7 @@
       floatText(cx, cy - 22, "雲斬り！ +" + slashPts, "slash");
       bounceGirl("catchBounce");
       sndSlash();
-      if (!feverStartedS && !sayComboMilestone()) say("斬！", 1100);
+      sayUnlessMilestone(feverStartedS, function () { say("斬！", 1100); });
       vibrate(30);
     } else if (barrierCount > 0 && !fever) {
       // バリアが雲を1回防ぐ（減点なし・コンボも途切れない・おっさん声も出ない）
@@ -1663,47 +1651,24 @@
   /* ---------- 必殺技 ---------- */
   // 陰湿男子「怨念回収」: 画面のものを全部回収（雲も得点、アイテム効果も得る）
   function collectAllSpecial() {
-    var targets = items.slice();
-    var total = 0, gotPower = false;
-    suppressSpecialGain = true;
-    targets.forEach(function (it) {
-      var idx = items.indexOf(it);
-      if (idx < 0) return;
-      items.splice(idx, 1);
-      var info = TYPES[it.type];
-      burst(it.x, it.y, 13, EVIL_PARTICLE_COLORS);
-      removeItem(it);
-      registerCatch();
-      if (info.power) { applyPower(it.type); gotPower = true; }
-      else if (info.good) total += Math.round(info.pts * (charDef().scoreMult || 1) * scoreMult());
-      else total += Math.round(20 * scoreMult());
-      checkFeverTrigger();
-    });
+    suppressSpecialGain = true; // 回収分ではゲージを再充填しない
+    var got = collectMany(items.slice(), charDef().scoreMult || 1);
     suppressSpecialGain = false;
-    score += total;
+    score += got.total;
     floatText(stageW() / 2, stageH() * 0.42,
-      "怨念回収！" + (total > 0 ? " +" + total : "") + (gotPower ? " アイテムも！" : ""), "evil");
+      "怨念回収！" + (got.total > 0 ? " +" + got.total : "") + (got.gotPower ? " アイテムも！" : ""), "evil");
   }
-  function activateSpecial() {
-    if (state !== "playing" || specialGauge < SPECIAL_MAX) return;
-    specialGauge = 0;
-    var def = charDef();
-    ensureAudio();
-    showFeverBanner("必殺技：" + def.specialName + "！");
-    say(evil ? "ぐあああああっ！！" : def.specialLine, 2400, null, evil ? "evil-special" : "special");
-    sndSpecialActivate();
-    bounceGirl("catchBounce");
-    burst(girlX, stageH() - 34 - girlH() * 0.7, 30, evil ? EVIL_PARTICLE_COLORS : PARTICLE_COLORS);
-    vibrate([50, 40, 90]);
-    if (selectedChar === "lavender") {
-      showerLeft = 12; showerTimer = 0; // ハートシャワー
-    } else if (selectedChar === "swordsman") {
-      // 一閃・雲斬り: 画面上の雲を全部斬ってハートに変える（得点はキャッチ時）
+  /* キャラ別必殺技の効果（共通演出は activateSpecial 側） */
+  var SPECIAL_ACTIONS = {
+    // ラベンダー「ハートシャワー」: 良いものが12個降ってくる
+    lavender: function () { showerLeft = 12; showerTimer = 0; },
+    // 座頭市「一閃・雲斬り」: 画面上の雲を全部斬ってハートに変える（得点はキャッチ時）
+    swordsman: function () {
       var slashed = 0;
       items.forEach(function (it) {
         if (it.type !== "cloud") return;
         slashFx(it.x, it.y, evil);
-        burst(it.x, it.y, 16, evil ? EVIL_PARTICLE_COLORS : PARTICLE_COLORS);
+        burst(it.x, it.y, 16, particleColors());
         turnIntoHeart(it);
         slashed++;
       });
@@ -1711,14 +1676,32 @@
       sndIaido();
       floatText(stageW() / 2, stageH() * 0.42,
         slashed > 0 ? "一閃・雲斬り！ 雲" + slashed + "個がハートに！" : "一閃・雲斬り！（雲なし）", "slash");
-    } else if (selectedChar === "oneesan") {
-      megaLeft = 6; // 超筋肉キャッチ
-      muscleWaveFx(girlX, stageH() - 34 - girlH() * 0.55);
+    },
+    // お姉さん「超筋肉キャッチ」: 6秒間範囲拡大＋雲も叩き落として得点
+    oneesan: function () {
+      megaLeft = 6;
+      muscleWaveFx(girlX, girlFxY(0.55));
       shakeStage(8);
-    } else if (selectedChar === "gloomy") {
-      collectAllSpecial(); // 怨念回収
+    },
+    // 陰湿男子「怨念回収」: 画面のものを全部回収
+    gloomy: function () {
+      collectAllSpecial();
       sndGrudge();
     }
+  };
+  function activateSpecial() {
+    if (state !== "playing" || specialGauge < SPECIAL_MAX) return;
+    specialGauge = 0;
+    var def = charDef();
+    ensureAudio();
+    showFeverBanner("必殺技：" + def.specialName + "！");
+    say(evil ? "ぐあああああっ！！" : def.specialLine, 2400, null, specialVoiceKind(false));
+    sndSpecialActivate();
+    bounceGirl("catchBounce");
+    burst(girlX, girlFxY(0.7), 30, particleColors());
+    vibrate([50, 40, 90]);
+    var action = SPECIAL_ACTIONS[selectedChar];
+    if (action) action();
     updateHud();
   }
   specialBtn.addEventListener("click", function (e) {
@@ -2059,7 +2042,7 @@
       (charDef().catchMult || 1) * (megaLeft > 0 ? 2.2 : 1);
     var groundY = stageH() - 46;
 
-    var girlCenterX = girlX + girlW() * charDef().catchOffset;
+    var centerX = girlCenterX();
     // 爆発（滅殺ハート）がループ中に他のアイテムを消すので、コピーを回す
     var frameItems = items.slice();
     for (var i = 0; i < frameItems.length; i++) {
@@ -2067,7 +2050,7 @@
       if (items.indexOf(it) < 0) continue; // 爆発に巻き込まれて消えた
       // 怨念で戻ってくる途中: キャラへまっすぐ飛んでキャッチされる
       if (it.returning) {
-        var tx = girlCenterX, ty = catchTop + girlH() * 0.32;
+        var tx = centerX, ty = catchTop + girlH() * 0.32;
         var rdx = tx - it.x, rdy = ty - it.y;
         var dist = Math.sqrt(rdx * rdx + rdy * rdy);
         var step = 560 * dt;
@@ -2092,15 +2075,15 @@
       // 磁石: 近くの良いもの・アイテムがキャラへ吸い寄せられる（雲は吸わない）
       if (magnetLeft > 0 && TYPES[it.type].good &&
           it.y > catchTop - 280 && it.y < catchBottom + 30) {
-        var mdx = girlCenterX - it.x;
+        var mdx = centerX - it.x;
         if (Math.abs(mdx) < 250) it.x += mdx * Math.min(1, dt * 3.4);
       }
       // 破壊の筋肉の波動: 良いもの・アイテムは全部引き寄せ、雲は吹き飛ばす
       if (musclePullLeft > 0) {
         if (TYPES[it.type].good) {
-          it.x += (girlCenterX - it.x) * Math.min(1, dt * 4.2);
+          it.x += (centerX - it.x) * Math.min(1, dt * 4.2);
         } else {
-          var pushDir = it.x < girlCenterX ? -1 : 1;
+          var pushDir = it.x < centerX ? -1 : 1;
           it.x = clamp(it.x + pushDir * 210 * dt, 26, stageW() - 26);
         }
       }
@@ -2110,7 +2093,7 @@
       setItemTransform(it, drawX);
 
       if (!(it.noCatch > 0) &&
-          it.y >= catchTop && it.y <= catchBottom && Math.abs(drawX - girlCenterX) <= catchHalf) {
+          it.y >= catchTop && it.y <= catchBottom && Math.abs(drawX - centerX) <= catchHalf) {
         it.x = drawX;
         var keepCaught = onCatch(it); // 真・居合のハートは画面に残る
         if (!keepCaught) detachItem(it);
