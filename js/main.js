@@ -26,17 +26,74 @@
     if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 2000 });
     else setTimeout(fn, 350);
   }
-  /* 画像の遅延読み込み: タイトル絵以外は初期表示後に読み込む。
-     同じ絵は一度だけ読み込む（ブラウザキャッシュに載せる）。 */
-  var preloadedSrcs = {};
-  function preloadImages(srcs) {
-    srcs.forEach(function (src) {
-      if (!src || preloadedSrcs[src]) return;
-      preloadedSrcs[src] = true;
-      var img = new Image();
-      img.decoding = "async";
-      img.src = src;
+  /* 次の描画が終わってから実行する。タップ直後の重い処理
+     （音声再生・先読み開始・非表示要素の差し替え）をここへ逃がすと、
+     選択演出の1フレーム目が先に画面へ出る。 */
+  function afterPaint(fn) {
+    requestAnimationFrame(function () { setTimeout(fn, 0); });
+  }
+  /* ボタン反応: click は指を離してから発火するうえ環境により遅延が入るため、
+     pointerdown（触れた瞬間）で実行し後続 click は無視する。
+     キーボード操作（Enter/Space）は click のみ来るのでそちらで拾う。 */
+  function onTap(el, fn) {
+    var lastPointerAt = 0;
+    el.addEventListener("pointerdown", function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      // スタート等で状態が変わった後にステージのドラッグ開始へ
+      // 伝わってキャラが跳ばないよう、ここで止める
+      e.stopPropagation();
+      lastPointerAt = Date.now();
+      fn(e);
     });
+    el.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (Date.now() - lastPointerAt < 700) return;
+      fn(e);
+    });
+  }
+  /* 画像の遅延読み込み: まとめて一気に読むと、タイトル→キャラ選択と
+     素早く進んだ時に読み込み・デコードがタップ処理と競合して
+     選択演出が遅れる。そのため1枚ずつキューで読み、decode() まで
+     済ませておく（差し替え時に未デコード画像を待たない）。
+     デコード済み Image は参照を保持して破棄（再デコード）を防ぐ。 */
+  var preloadedImgs = {}; // src -> Image（デコード済み保持用）
+  var preloadQueue = [];
+  var preloadQueued = {};
+  var preloadRunning = false;
+  function pumpPreloadQueue() {
+    if (preloadRunning) return;
+    var src = preloadQueue.shift();
+    if (!src) return;
+    preloadRunning = true;
+    var img = new Image();
+    img.decoding = "async";
+    preloadedImgs[src] = img;
+    var done = false;
+    function next() {
+      if (done) return;
+      done = true;
+      preloadRunning = false;
+      // 連続実行でメインスレッドを塞がないよう間隔を空ける
+      setTimeout(pumpPreloadQueue, 40);
+    }
+    img.onload = function () {
+      if (img.decode) img.decode().then(next, next);
+      else next();
+    };
+    img.onerror = next;
+    img.src = src;
+    setTimeout(next, 3000); // 読み込みが詰まってもキューを止めない
+  }
+  function preloadImages(srcs) {
+    var added = false;
+    srcs.forEach(function (src) {
+      if (!src || preloadedImgs[src] || preloadQueued[src]) return;
+      preloadQueued[src] = true;
+      preloadQueue.push(src);
+      added = true;
+    });
+    // アイドル待ちだと開始が遅れ選択画面に間に合わないため、短い遅延で開始
+    if (added) setTimeout(pumpPreloadQueue, 120);
   }
   // エフェクト用要素をステージに置く／アニメーション終了で消す
   function fxEl(className, x, y) {
@@ -343,14 +400,38 @@
     }
     return voiceCache[key];
   }
-  function preloadVoiceKinds(charId, kinds) {
-    if (!CHARACTERS[charId]) return;
-    kinds.forEach(function (kind) {
-      var a = voiceAudio(charId, kind);
-      if (a._hcLoaded) return; // load()の繰り返しは再デコードで引っかかる
+  /* ボイスの先読みも1件ずつキューで。全種別（25件）を一気に load() すると
+     キャラ選択のタップと競合して演出が遅れるため。再生が必要になった
+     ものは playVoice 側でその場で読み込むので、遅れても問題ない。 */
+  var voicePreloadQueue = [];
+  var voicePreloadQueued = {};
+  var voicePreloadRunning = false;
+  function pumpVoicePreloadQueue() {
+    if (voicePreloadRunning) return;
+    var job = voicePreloadQueue.shift();
+    if (!job) return;
+    voicePreloadRunning = true;
+    var a = voiceAudio(job.charId, job.kind);
+    if (!a._hcLoaded) { // load()の繰り返しは再デコードで引っかかる
       a._hcLoaded = true;
       try { a.load(); } catch (err) {}
+    }
+    setTimeout(function () {
+      voicePreloadRunning = false;
+      pumpVoicePreloadQueue();
+    }, 70);
+  }
+  function preloadVoiceKinds(charId, kinds) {
+    if (!CHARACTERS[charId]) return;
+    var added = false;
+    kinds.forEach(function (kind) {
+      var key = charId + ":" + kind;
+      if (voicePreloadQueued[key]) return;
+      voicePreloadQueued[key] = true;
+      voicePreloadQueue.push({ charId: charId, kind: kind });
+      added = true;
     });
+    if (added) setTimeout(pumpVoicePreloadQueue, 200);
   }
   function preloadVoices(charId) { preloadVoiceKinds(charId, VOICE_KINDS); }
   function playVoice(kind) {
@@ -372,6 +453,7 @@
         currentVoice.pause();
         try { currentVoice.currentTime = 0; } catch (err) {}
       }
+      a._hcLoaded = true; // 先読みキューが再生中に load() して止めないように
       currentVoice = a;
       currentVoiceKind = kind;
       currentVoicePriority = priority;
@@ -466,9 +548,11 @@
     var img = makeEl("img");
     img.alt = "";
     img.draggable = false;
-    img.loading = "lazy";
     img.decoding = "async";
-    img.src = def.normal;
+    // lazy だと選択画面を開くまで読み込みが始まらず、タップ時の
+    // プレビュー差し替えで未読み込み画像を待つことになるため即時読み込み。
+    // 隠しキャラだけは出現まで src を入れない（読み込み自体もしない）。
+    if (!def.hidden) img.src = def.normal;
     var badge = makeEl("span", "checkBadge");
     badge.setAttribute("aria-hidden", "true");
     badge.innerHTML = CHECK_SVG;
@@ -501,6 +585,18 @@
     if (evilBannerTimer) clearTimeout(evilBannerTimer);
     evilBannerTimer = setTimeout(function () { evilBanner.classList.remove("show"); }, ms);
   }
+  var previewCenter = null;
+  function cachePreviewCenter() {
+    if (!charPreview || charOverlay.classList.contains("hidden")) return;
+    var sr = stage.getBoundingClientRect();
+    var cr = charPreview.getBoundingClientRect();
+    if (cr.width > 0) {
+      previewCenter = {
+        x: cr.left - sr.left + cr.width / 2,
+        y: cr.top - sr.top + cr.height / 2
+      };
+    }
+  }
   /* 変身演出: 赤黒いフラッシュ＋バナー＋赤い粒子＋低い音 */
   function transformFx() {
     showEvilBanner("殺意の波動に目覚めた！", 1750);
@@ -508,9 +604,11 @@
     sndEvil();
     vibrate([40, 30, 90]);
     if (!reducedMotion) {
-      var sr = stage.getBoundingClientRect();
-      var cr = charPreview ? charPreview.getBoundingClientRect() : sr;
-      var bx = cr.left - sr.left + cr.width / 2, by = cr.top - sr.top + cr.height / 2;
+      // プレビュー中心は選択画面表示時に計測済みのキャッシュを使う。
+      // タップ直後に getBoundingClientRect を読むと、直前のDOM書き込みと
+      // 重なって強制レイアウトになり演出が遅れる。
+      var bx = previewCenter ? previewCenter.x : stageW() / 2;
+      var by = previewCenter ? previewCenter.y : stageH() * 0.38;
       if (selectedChar === HIDDEN_CHAR_ID) {
         // 殺意幸子は別格: リング3重＋紅白金粒子＋紙吹雪
         sachikoRings(bx, by, 3, 3);
@@ -530,18 +628,61 @@
       var card = entry.card;
       var on = entry.id === id;
       var def = CHARACTERS[entry.id];
-      card.setAttribute("aria-pressed", on ? "true" : "false");
+      // 変わっていないものは書き込まない。特に img.src の再代入は
+      // 同じURLでも再読み込み・再デコードの引き金になり得るため、
+      // 実際に絵が変わるカードだけ差し替える。
+      var pressed = on ? "true" : "false";
+      if (card.getAttribute("aria-pressed") !== pressed) {
+        card.setAttribute("aria-pressed", pressed);
+      }
       card.classList.toggle("evil", on && evil);
-      entry.img.src = on && evil ? def.evil : def.normal;
-      if (on && evil) entry.name.innerHTML = "殺意<br>" + charNameHTML(def);
-      else entry.name.innerHTML = charNameHTML(def);
-      card.setAttribute("aria-label", on && evil
+      if (!isHiddenLocked(entry.id)) {
+        var src = on && evil ? def.evil : def.normal;
+        if (entry.img.getAttribute("src") !== src) entry.img.src = src;
+      }
+      var nameHtml = on && evil ? "殺意<br>" + charNameHTML(def) : charNameHTML(def);
+      if (entry._nameHtml !== nameHtml) {
+        entry._nameHtml = nameHtml;
+        entry.name.innerHTML = nameHtml;
+      }
+      var label = on && evil
         ? "殺意の波動に目覚めた" + def.name + "（もう一度タップで戻る）。スキル：" + def.evilSkillName + "。" + def.evilSkillDesc
         : def.name + "をえらぶ。スキル：" + def.skillName + "。" + def.skillDesc +
-          (on ? "。もう一度タップすると…？" : ""));
+          (on ? "。もう一度タップすると…？" : "");
+      if (entry._label !== label) {
+        entry._label = label;
+        card.setAttribute("aria-label", label);
+      }
     });
   }
+  /* 選択ポップ演出は WAAPI で。class付け替え＋offsetWidth読み
+     （restartClass）は強制レイアウトになるため使わない。 */
+  function popCard(entry) {
+    if (reducedMotion || !entry.img.animate) return;
+    if (entry._popAnim) entry._popAnim.cancel();
+    entry._popAnim = entry.img.animate([
+      { transform: "translateY(0) scale(1, 1)" },
+      { transform: "translateY(-14px) scale(0.97, 1.04)", offset: 0.35 },
+      { transform: "translateY(2px) scale(1.04, 0.95)", offset: 0.65 },
+      { transform: "translateY(0) scale(1, 1)" }
+    ], { duration: 380, easing: "ease-out" });
+  }
+  var previewPopAnim = null;
+  function popPreview() {
+    if (reducedMotion || !previewInner.animate) return;
+    if (previewPopAnim) previewPopAnim.cancel();
+    previewPopAnim = previewInner.animate([
+      { transform: "translateY(16px) scale(0.93, 0.96)", opacity: 0.35 },
+      { transform: "translateY(-8px) scale(0.985, 1.025)", opacity: 1, offset: 0.45 },
+      { transform: "translateY(2px) scale(1.012, 0.99)", offset: 0.72 },
+      { transform: "translateY(0) scale(1, 1)", opacity: 1 }
+    ], { duration: 420, easing: "ease-out" });
+  }
+  var lastSkillBarKey = "";
   function updateSkillBar(id) {
+    var key = id + (evil ? ":evil" : "");
+    if (key === lastSkillBarKey) return;
+    lastSkillBarKey = key;
     var def = CHARACTERS[id];
     // 邪悪フォームでは見出しがフルネーム表示になる
     if (evil) selectLabel.innerHTML = evilNameHTML(def, "！");
@@ -551,14 +692,21 @@
     skillDesc.textContent = (evil ? def.evilSkillDesc : def.skillDesc) +
       "／必殺技：" + def.specialName;
   }
-  function updateCharImages(id) {
+  /* タップ直後に必要なのはプレビューだけ。タイトル絵・難易度画面・
+     必殺ボタン名など今見えていない要素の差し替えは描画後へ回す。 */
+  var lastPreviewKey = "";
+  function updatePreviewImage(id) {
+    var key = id + (evil ? ":evil" : "");
+    if (key === lastPreviewKey) return;
+    lastPreviewKey = key;
     var def = CHARACTERS[id];
-    // 大きな立ち絵プレビューも選択中キャラ（殺意フォーム時は邪悪版）に合わせる
     var previewSrc = evil ? def.evil : def.normal;
     if (previewImg.getAttribute("src") !== previewSrc) previewImg.src = previewSrc;
     previewImg.alt = evil ? def.altEvil : def.altNormal;
     previewName.innerHTML = evil ? evilNameHTML(def) : charNameHTML(def);
-    // タイトル画面のちびキャラと、難易度画面の選択中キャラ表示も合わせる
+  }
+  function updateDeferredCharImages(id) {
+    var def = CHARACTERS[id];
     titleCharImgs.forEach(function (entry) {
       var src = entry.id === id && evil ? CHARACTERS[entry.id].evilChibi : CHARACTERS[entry.id].chibi;
       if (entry.img.getAttribute("src") !== src) entry.img.src = src;
@@ -572,35 +720,67 @@
     specialBtnName.textContent = def.specialNameBtn || def.specialName;
     specialBtn.setAttribute("aria-label", "必殺技 " + def.specialName + "：" + def.specialDesc);
   }
+  var selectSeq = 0;
   function selectChar(id, pop) {
-    if (!CHARACTERS[id]) return;
+    if (!CHARACTERS[id]) return 0;
     if (id !== selectedChar) evil = false; // 別キャラを選ぶと邪悪フォーム解除
     selectedChar = id;
+    var seq = ++selectSeq;
     stage.dataset.char = id;
-    invalidateMetrics();
-    setTimeout(invalidateMetrics, 500); // 幅トランジション後
     stage.classList.toggle("evil", evil);
+    // 即時: 選択状態・プレビュー・ポップ演出だけを先に描画する
     updateCharCards(id);
+    updateSkillBar(id);
+    updatePreviewImage(id);
     if (pop) {
       var entry = charCards.filter(function (e) { return e.id === id; })[0];
-      if (entry) restartClass(entry.card, "pop");
+      if (entry) popCard(entry);
+      popPreview();
     }
-    setSprite(state === "playing" || state === "paused" ? "chibi" : "normal");
-    updateSkillBar(id);
-    updateCharImages(id);
-    if (pop) restartClass(previewInner, "pop");
-    // 選んだキャラの絵とボイスを先読みしておく（残りはアイドル時）
-    preloadImages(charImageSrcs(CHARACTERS[id], ["chibi", "evil", "evilChibi"]));
-    scheduleIdle(function () { preloadImages(charImageSrcs(CHARACTERS[id], ["guts", "down"])); });
-    preloadVoiceKinds(id, ["start"]);
-    scheduleIdle(function () { preloadVoices(id); });
+    /* 描画後: 見えていない要素の差し替えと先読み。
+       ready 中は #girl が display:none なのでスプライト差し替え自体を
+       省く（開始時に setSprite("chibi") される）。メトリクス無効化も
+       ready 中は不要で、むしろ次フレームの placeGirl で強制レイアウトに
+       なるため、プレイ中／リザルト中だけ行う。 */
+    afterPaint(function () {
+      if (seq !== selectSeq) return; // 連続タップ時は最新選択分だけ
+      updateDeferredCharImages(id);
+      if (state === "playing" || state === "paused") {
+        setSprite("chibi");
+        invalidateMetrics();
+        setTimeout(invalidateMetrics, 500); // 幅トランジション後
+      } else if (state === "ended") {
+        setSprite("normal");
+        invalidateMetrics();
+        setTimeout(invalidateMetrics, 500);
+      }
+      preloadImages(charImageSrcs(CHARACTERS[id],
+        ["chibi", "evil", "evilChibi", "guts", "down"]));
+      // 難易度ボイスは次の画面ですぐ使うので全種別より先に（殺意分も）
+      preloadVoiceKinds(id, ["easy", "normal", "hard",
+        "evil-easy", "evil-normal", "evil-hard"]);
+      preloadVoices(id);
+    });
+    return seq;
+  }
+  /* 選択ボイスは演出の描画後に再生する（Audio の読み込み・再生開始が
+     タップ直後の描画を塞がないように）。連続タップ時は最新分だけ鳴らす。 */
+  function playSelectVoice(seq) {
+    afterPaint(function () {
+      if (seq && seq !== selectSeq) return;
+      playVoice("start");
+    });
   }
   function revealHiddenChar() {
     hiddenUnlock.unlocked = true;
     charCards.forEach(function (entry) {
       if (entry.id === HIDDEN_CHAR_ID) {
         entry.card.style.display = "";
-        restartClass(entry.card, "pop");
+        // 出現まで src を入れていないので、ここで初めて読み込む
+        if (!entry.img.getAttribute("src")) {
+          entry.img.src = CHARACTERS[HIDDEN_CHAR_ID].normal;
+        }
+        popCard(entry);
       }
     });
     showEvilBanner("隠しキャラ「" + CHARACTERS[HIDDEN_CHAR_ID].name + "」出現！", 2400);
@@ -615,8 +795,7 @@
     burst(stageW() * 0.82, stageH() * 0.28, 26, SACHIKO_COLORS,
       { sizeSpread: 13, distBase: 50, distSpread: 100, lift: 50, durBase: 700, durSpread: 400 });
     for (var ci2 = 0; ci2 < 14; ci2++) spawnConfetti();
-    selectChar(HIDDEN_CHAR_ID, true);
-    playVoice("start");
+    playSelectVoice(selectChar(HIDDEN_CHAR_ID, true));
   }
   /* キャラ選択画面を離れたら隠しキャラを消し、進捗もリセットする。
      幸子を選択したまま難易度へ進んだ場合は、その回の選択だけは残して
@@ -641,26 +820,25 @@
       return hiddenUnlock.normal.indexOf(cid) >= 0 && hiddenUnlock.evil.indexOf(cid) >= 0;
     });
   }
+  function chooseChar(id) {
+    ensureAudio();
+    var seq;
+    // 選択中のキャラをもう一度タップ → 殺意の波動に目覚める（もう一度で戻る）
+    if (id === selectedChar) {
+      evil = !evil;
+      seq = selectChar(id, true);
+      if (evil) transformFx();
+    } else {
+      seq = selectChar(id, true);
+    }
+    if (recordCharSelect(id)) { revealHiddenChar(); return; }
+    // 選択した瞬間にそのキャラの声でしゃべる（start音声）。
+    // 演出の描画後に再生し、連続タップ時は最新選択分だけ鳴らす。
+    // 音オフ時は playVoice 側で鳴らさない。
+    playSelectVoice(seq);
+  }
   charCards.forEach(function (entry) {
-    var card = entry.card;
-    card.addEventListener("click", function () {
-      ensureAudio();
-      var id = entry.id;
-      // 選択中のキャラをもう一度タップ → 殺意の波動に目覚める（もう一度で戻る）
-      if (id === selectedChar) {
-        evil = !evil;
-        selectChar(id, true);
-        if (evil) transformFx();
-      } else {
-        selectChar(id, true);
-      }
-      if (recordCharSelect(id)) { revealHiddenChar(); return; }
-      // 選択した瞬間にそのキャラの声でしゃべる（start音声）。
-      // 連続タップ時は playVoice が前の再生を止めて切り替える。
-      // 音オフ時は playVoice 側で鳴らさない。
-      playVoice("start");
-    });
-    card.addEventListener("animationend", function () { card.classList.remove("pop"); });
+    onTap(entry.card, function () { chooseChar(entry.id); });
   });
 
   /* ---------- game state ---------- */
@@ -2114,35 +2292,69 @@
     titleOverlay.classList.toggle("hidden", name !== "title");
     charOverlay.classList.toggle("hidden", name !== "char");
     diffOverlay.classList.toggle("hidden", name !== "diff");
+    if (name === "char") {
+      // 殺意変身の粒子位置を事前に測っておく（タップ時に測らない）
+      afterPaint(cachePreviewCenter);
+      // 選択で必要になる絵・声の先読みを優先キューへ（1件ずつ処理）
+      preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id].evil; }));
+      BASE_CHAR_ORDER.forEach(function (id) {
+        preloadVoiceKinds(id, ["start", "evil-start"]);
+      });
+    }
+    if (name === "diff") {
+      preloadVoiceKinds(selectedChar, ["easy", "normal", "hard",
+        "evil-easy", "evil-normal", "evil-hard"]);
+    }
   }
+  var diffSeq = 0;
   function selectDiff(id) {
-    if (!DIFFS[id]) return;
+    if (!DIFFS[id]) return 0;
     selectedDiff = id;
+    var seq = ++diffSeq;
+    // 即時: 選択状態の見た目だけ先に描画する（変わったボタンだけ書き込む）
     diffBtns.forEach(function (btn) {
-      btn.setAttribute("aria-pressed", btn.getAttribute("data-diff") === id ? "true" : "false");
+      var pressed = btn.getAttribute("data-diff") === id ? "true" : "false";
+      if (btn.getAttribute("aria-pressed") !== pressed) {
+        btn.setAttribute("aria-pressed", pressed);
+      }
     });
     if (state === "ready") {
       totalTime = DIFFS[id].time;
       timeLeft = totalTime;
+    }
+    // HUD更新は今見えていないので描画後へ
+    afterPaint(function () {
+      if (seq !== diffSeq || state !== "ready") return;
       lastHud.sec = -1;
       updateHud();
-    }
+    });
+    return seq;
   }
   /* 難易度を押してもすぐには始まらない。選択状態にしてボイスを鳴らすだけ。
      ゲーム開始は「スタート」ボタンから。 */
-  function chooseDiff(id) {
+  function chooseDiff(id, btn) {
     if (state !== "ready" || menuScreen !== "diff") return;
     ensureAudio();
-    selectDiff(id);
-    // 難易度を押した瞬間に、選択中キャラの声でしゃべる
-    // （かんたん=easy／ふつう=normal／むずかしい=hard）。
-    // 音オフ時は playVoice 側で鳴らさない。
-    playVoice(id);
+    var seq = selectDiff(id);
+    // 押したボタンだけ小さくポップ（WAAPI。強制レイアウトなし）
+    if (btn && !reducedMotion && btn.animate) {
+      if (btn._popAnim) btn._popAnim.cancel();
+      btn._popAnim = btn.animate([
+        { transform: "scale(0.96)" },
+        { transform: "scale(1.03)", offset: 0.45 },
+        { transform: "scale(1)" }
+      ], { duration: 260, easing: "ease-out" });
+    }
+    // ボイスは演出の描画後に再生（Audio読み込みで描画を塞がない）。
+    // 殺意フォーム時は playVoice 側で奇声に差し替わる。
+    // 連続タップ時は最新選択分だけ鳴らす。音オフ時は鳴らさない。
+    afterPaint(function () {
+      if (seq !== diffSeq) return;
+      playVoice(id);
+    });
   }
   diffBtns.forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      chooseDiff(btn.getAttribute("data-diff"));
-    });
+    onTap(btn, function () { chooseDiff(btn.getAttribute("data-diff"), btn); });
   });
   // タイトル画面はどこをタップしてもキャラ選択へ
   titleOverlay.addEventListener("click", function () {
@@ -2152,30 +2364,32 @@
     tone(1318.51, 0.24, "sine", 0.14, 0.07);
     showMenu("char");
   });
-  $("backToTitleBtn").addEventListener("click", function () {
+  onTap($("backToTitleBtn"), function () {
     ensureAudio();
     showMenu("title");
     fetchRanking();
   });
-  $("toDiffBtn").addEventListener("click", function () {
+  onTap($("toDiffBtn"), function () {
     ensureAudio();
     tone(1046.5, 0.18, "sine", 0.15);
-    preloadVoiceKinds(selectedChar, DIFF_ORDER);
+    preloadVoiceKinds(selectedChar, ["easy", "normal", "hard",
+      "evil-easy", "evil-normal", "evil-hard"]);
     showMenu("diff");
   });
-  $("backToCharBtn").addEventListener("click", function () {
+  onTap($("backToCharBtn"), function () {
     ensureAudio();
     showMenu("char");
   });
-  $("startBtn").addEventListener("click", function () {
+  onTap($("startBtn"), function () {
     if (state !== "ready" || menuScreen !== "diff") return;
     startGame();
   });
-  $("retryBtn").addEventListener("click", startGame);
-  $("changeCharBtn").addEventListener("click", backToSelect);
-  $("resumeBtn").addEventListener("click", function () { setPaused(false); });
-  $("pauseToTitleBtn").addEventListener("click", backToTitleFromPause);
-  pauseBtn.addEventListener("click", function (e) { e.stopPropagation(); setPaused(true); });
+  onTap($("retryBtn"), startGame);
+  onTap($("changeCharBtn"), backToSelect);
+  onTap($("resumeBtn"), function () { setPaused(false); });
+  onTap($("pauseToTitleBtn"), backToTitleFromPause);
+  pauseBtn.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+  onTap(pauseBtn, function (e) { e.stopPropagation(); setPaused(true); });
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) setPaused(true);
   });
@@ -2210,8 +2424,8 @@
       var order = visibleCharOrder();
       var idx = order.indexOf(selectedChar);
       var step = e.key === "ArrowLeft" ? -1 : 1;
-      selectChar(order[(idx + step + order.length) % order.length], true);
-      playVoice("start"); // 矢印キーで切り替えた時もタップ選択と同じくしゃべる
+      playSelectVoice(selectChar(
+        order[(idx + step + order.length) % order.length], true)); // 矢印キーでもしゃべる
     }
     // リザルト画面では左右キーでもキャラを回せる
     if (state === "ended" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
@@ -2392,7 +2606,9 @@
     var follow = 1 - Math.pow(followBase, dt);
     girlX += (targetX - girlX) * Math.min(1, follow);
     girlVel = dt > 0 ? (girlX - prevX) / dt / 60 : 0;
-    placeGirl();
+    // ready 中は #girl が非表示。配置計算（メトリクス読み）を省き、
+    // キャラ選択タップ直後のフレームを軽くする
+    if (state !== "ready") placeGirl();
 
     // リザルト画面の疑似3Dキャラ（浮遊・回転・影）
     if (state === "ended") updateResult3D(now, dt);
@@ -2429,22 +2645,26 @@
     invalidateMetrics();
     targetX = clamp(targetX, 0, stageW());
     if (state === "ended") targetX = stageW() / 2;
-    placeGirl();
+    if (state !== "ready") placeGirl();
     layoutResultDrag();
+    afterPaint(cachePreviewCenter);
   });
   girlImg.addEventListener("load", invalidateMetrics);
   if (girlImg.complete) init();
   else girlImg.addEventListener("load", init);
   init();
   fetchRanking();
-  /* 初期表示の後、アイドル時に次画面以降の絵とボイスを読み込む。
-     優先順: キャラ選択の立ち絵 → 選択中キャラのちび／殺意／リザルト絵 → ボイス。 */
-  preloadVoiceKinds(selectedChar, ["start"]);
-  scheduleIdle(function () {
-    preloadImages(visibleCharOrder().map(function (id) { return CHARACTERS[id].normal; }));
-    preloadImages(charImageSrcs(charDef(),
-      ["chibi", "evil", "evilChibi", "guts", "down"]));
-    preloadVoices(selectedChar);
+  /* 初期表示の後、アイドル時に次画面以降の絵とボイスを1件ずつ読み込む。
+     キャラ選択で差し替える立ち絵・殺意絵と選択ボイスを先に済ませ、
+     タップ時に未読み込み・未デコードを待たないようにする。
+     隠しキャラの絵・声は出現まで読み込まない。 */
+  preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id].normal; }));
+  preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id].evil; }));
+  preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id].evilChibi; }));
+  preloadImages(charImageSrcs(charDef(), ["chibi", "guts", "down"]));
+  BASE_CHAR_ORDER.forEach(function (id) {
+    preloadVoiceKinds(id, ["start", "evil-start"]);
   });
+  preloadVoices(selectedChar);
   requestAnimationFrame(frame);
 })();
