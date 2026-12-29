@@ -11,7 +11,8 @@
   Object.keys(VOICE_PRIORITY).forEach(function (k) { if (k !== "pain") VOICE_PRIORITY["evil-" + k] = VOICE_PRIORITY[k]; });
   /* 音声ファイルは assets/audio/{キャラ接頭辞}-{種別}.mp3 の規則で置く。
      「痛ってぇ！」(pain) だけ全員共通の1ファイル。 */
-  var VOICE_PREFIXES = ["girl", "zato", "sister", "boy", "sachiko"];
+  /* 接頭辞はキャラ定義（characters.js を先に読む）が正。キャラ追加時はここを触らない */
+  var VOICE_PREFIXES = HC.CHAR_ORDER.map(function (id) { return HC.CHARACTERS[id].voicePrefix; });
   var VOICE_DATA = { pain: "assets/audio/pain.mp3" };
   VOICE_PREFIXES.forEach(function (prefix) {
     VOICE_KINDS.forEach(function (kind) {
