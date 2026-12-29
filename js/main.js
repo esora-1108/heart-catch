@@ -562,9 +562,10 @@
   var confettiTimer = 0, feverBannerTimer = null;
   var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /* ---------- shared ranking TOP5 (Supabase REST) ---------- */
+  /* ---------- shared ranking TOP100 (Supabase REST) ---------- */
   var SUPABASE_URL = "https://bkgltqhtuhlxpdpwmsnf.supabase.co";
   var SUPABASE_KEY = "sb_publishable_hRuNWGcBi7FY-UyUCJgPHw_6p_dalDP";
+  var RANK_LIMIT = 100;
   var rankBodies = [$("titleRankBody"), $("endRankBody")];
   var entryForm = $("entryForm");
   var entryName = $("entryName");
@@ -656,7 +657,7 @@
         return;
       }
       var list = makeEl("ol", "rankList");
-      rows.slice(0, 5).forEach(function (row, idx) {
+      rows.slice(0, RANK_LIMIT).forEach(function (row, idx) {
         list.appendChild(buildRankRow(row, idx));
       });
       body.appendChild(list);
@@ -665,7 +666,7 @@
   function fetchRanking() {
     var seq = ++rankReqSeq;
     return supabaseFetch(
-      "/rest/v1/scores?select=id,name,score,character,created_at&order=score.desc,created_at.asc&limit=5",
+      "/rest/v1/scores?select=id,name,score,character,created_at&order=score.desc,created_at.asc&limit=" + RANK_LIMIT,
       { method: "GET" }
     ).then(function (rows) {
       if (!Array.isArray(rows)) rows = [];
@@ -726,8 +727,8 @@
         if (seq !== entryGameSeq || !top || !insertedId) return;
         var inTop = top.some(function (r) { return r.id === insertedId; });
         entryStatus.textContent = inTop
-          ? "TOP5入り！登録したよ！"
-          : "登録したよ！TOP5入りはならず…つぎがんばろう";
+          ? "TOP" + RANK_LIMIT + "入り！登録したよ！"
+          : "登録したよ！TOP" + RANK_LIMIT + "入りはならず…つぎがんばろう";
       });
     }).catch(function () {
       if (seq !== entryGameSeq) { fetchRanking(); return; }
