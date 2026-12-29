@@ -359,6 +359,8 @@
   }
   function playVoice(kind) {
     if (!soundOn || !kind) return false;
+    // 殺意フォーム時は「痛ってぇ！」以外すべて奇声に差し替える
+    if (evil && kind !== "pain" && kind.indexOf("evil-") !== 0) kind = "evil-" + kind;
     var priority = VOICE_PRIORITY[kind] || 0;
     // 再生中の声より優先度が低いものは重ねずにスキップする
     var playing = currentVoice && !currentVoice.paused && !currentVoice.ended;
@@ -369,7 +371,7 @@
     try {
       var a = voiceAudio(selectedChar, kind);
       // 邪悪フォームでは声も低く野太く（ピッチごと下げる）
-      try { a.playbackRate = (evil && kind.indexOf("evil-") !== 0) ? 0.8 : 1; a.preservesPitch = false; } catch (err) {}
+      try { a.playbackRate = 1; a.preservesPitch = false; } catch (err) {} // pain含め加工済み音声をそのまま再生
       if (currentVoice && currentVoice !== a) {
         currentVoice.pause();
         try { currentVoice.currentTime = 0; } catch (err) {}
