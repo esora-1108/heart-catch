@@ -395,7 +395,7 @@
     try {
       var a = voiceAudio(selectedChar, kind);
       // 邪悪フォームでは声も低く野太く（ピッチごと下げる）
-      try { a.playbackRate = evil ? 0.8 : 1; a.preservesPitch = false; } catch (err) {}
+      try { a.playbackRate = (evil && kind.indexOf("evil-") !== 0) ? 0.8 : 1; a.preservesPitch = false; } catch (err) {}
       if (currentVoice && currentVoice !== a) {
         currentVoice.pause();
         try { currentVoice.currentTime = 0; } catch (err) {}
@@ -664,7 +664,7 @@
     specialGauge = Math.min(SPECIAL_MAX, specialGauge + amount * (fever ? 0.5 : 1));
     if (before < SPECIAL_MAX && specialGauge >= SPECIAL_MAX) {
       sndSpecialReady();
-      playVoice("special-ready");
+      playVoice(evil ? "evil-special-ready" : "special-ready");
       floatText(stageW() / 2, stageH() * 0.34, "必殺技 OK！", "big");
       vibrate([30, 30, 60]);
     }
@@ -1690,7 +1690,7 @@
     var def = charDef();
     ensureAudio();
     showFeverBanner("必殺技：" + def.specialName + "！");
-    say(def.specialLine, 2400, null, "special");
+    say(evil ? "ぐあああああっ！！" : def.specialLine, 2400, null, evil ? "evil-special" : "special");
     sndSpecialActivate();
     bounceGirl("catchBounce");
     burst(girlX, stageH() - 34 - girlH() * 0.7, 30, evil ? EVIL_PARTICLE_COLORS : PARTICLE_COLORS);
