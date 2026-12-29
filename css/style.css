@@ -713,14 +713,17 @@ body {
   background: rgba(255,255,255,0.34);
   border-radius: 20px;
   padding: 7px 3px 37px;
-  transition: background 0.18s, border-color 0.18s, box-shadow 0.18s, transform 0.12s;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: border-color 0.12s, transform 0.12s;
 }
 .charCard img {
   display: block; width: 100%; height: 100%;
   object-fit: contain; object-position: 50% 100%;
   pointer-events: none;
   filter: drop-shadow(0 10px 14px rgba(110, 80, 190, 0.30));
-  transition: opacity 0.18s, filter 0.18s, transform 0.18s;
+  transition: opacity 0.14s, transform 0.14s;
 }
 .charCard .charName {
   position: absolute; left: 50%; bottom: 8px;
@@ -1035,7 +1038,11 @@ body {
   background: #f3efff;
   border: 2.5px solid rgba(167, 139, 250, 0.45);
   border-radius: 999px; padding: 7px 2px; min-height: 40px;
-  transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.1s;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  /* 背景グラデーション等のトランジションは再描画が重いので即時切替 */
+  transition: transform 0.1s;
 }
 .diffBtn:active { transform: scale(0.96); }
 .diffBtn[aria-pressed="true"] { color: #fff; border-color: #fff; box-shadow: 0 6px 16px rgba(110, 80, 190, 0.3); }
@@ -1274,7 +1281,7 @@ body {
     linear-gradient(180deg, rgba(255,255,255,0.42), rgba(255,255,255,0.16));
   box-shadow: 0 16px 36px rgba(110, 80, 190, 0.28), inset 0 0 0 2.5px rgba(244, 114, 182, 0.45);
   overflow: hidden;
-  transition: background 0.25s, border-color 0.25s, box-shadow 0.25s;
+  transition: border-color 0.15s;
 }
 #stage[data-char="swordsman"] #charPreview {
   background:
@@ -1311,7 +1318,7 @@ body {
   box-shadow: 0 0 0 2.5px rgba(220, 38, 38, 0.75), 0 0 34px rgba(220, 38, 38, 0.65), 0 16px 36px rgba(0, 0, 0, 0.5);
 }
 #stage.evil #previewAura { opacity: 1; animation: auraFlicker 0.55s ease-in-out infinite alternate; }
-#previewInner { position: absolute; inset: 6px 4px 0; transform-origin: 50% 100%; }
+#previewInner { position: absolute; inset: 6px 4px 0; transform-origin: 50% 100%; will-change: transform, opacity; }
 #previewInner.pop { animation: previewPop 0.42s ease-out; }
 @keyframes previewPop {
   0% { transform: translateY(16px) scale(0.93, 0.96); opacity: 0.35; }
