@@ -1722,6 +1722,7 @@ body {
 /* ---------- 隠しキャラ「ラスボス幸子」: 紅白＋金 ---------- */
 #stage[data-char="sachiko"] {
   --accent: #dc2626; --accent-deep: #b91c1c;
+  --sachiko-glow: 0 0 14px rgba(245, 158, 11, 0.75);
   --accent-border: rgba(220, 38, 38, 0.65);
   background: linear-gradient(180deg, #fde8e8 0%, #fff1e0 34%, #ffe4ec 68%, #fff8ee 100%);
 }
@@ -1732,8 +1733,8 @@ body {
 #stage[data-char="sachiko"] #girl { width: clamp(160px, 44%, 224px); }
 #stage[data-char="sachiko"][data-state="ended"] #girl { width: clamp(112px, 31%, 144px); }
 /* 幸子だけプレビュー枠そのものを外す（枠線・背景・影なし）。
-   通常／殺意絵とも切り取らず（contain）、絵全体をそのまま見せる。
-   カード・難易度サムネも同様に切らない。 */
+   枠外まで広げた通常／殺意絵（白背景は透過済み）を切り取らず（contain）、
+   絵全体をそのまま見せる。カード・難易度サムネも同様に切らない。 */
 #stage[data-char="sachiko"] #charPreview,
 #stage[data-char="sachiko"].evil #charPreview {
   border: none; background: none; box-shadow: none; overflow: visible;
@@ -1780,12 +1781,8 @@ body {
   border-color: rgba(245,158,11,0.9);
   box-shadow: 0 6px 16px rgba(127,29,29,0.35);
 }
-#stage[data-char="sachiko"] #diffCharImg { border-radius: 14px; }
-/* リザルトでも一枚絵として角丸で見せる */
-#stage[data-char="sachiko"][data-state="ended"] #girl img {
-  border-radius: 18px;
-  box-shadow: 0 14px 30px rgba(127,29,29,0.5);
-}
+/* 枠外まで広げた透過絵なので、難易度・リザルトでも四角い影／角丸は付けない
+   （リザルトの発光は末尾の drop-shadow が絵の形に沿う）。 */
 
 /* 幸子のキャッチ範囲リング（判定幅0.8×キャラ幅の通常2倍=160%／殺意3倍=240%） */
 #stage[data-char="sachiko"][data-state="playing"] #catchRange,
@@ -1809,7 +1806,6 @@ body {
   transform: translate(-50%, -50%);
 }
 .sachikoRing.gold { border-color: rgba(245, 158, 11, 0.95); }
-#stage[data-char="sachiko"] { --sachiko-glow: 0 0 14px rgba(245, 158, 11, 0.75); }
 #stage[data-char="sachiko"].evil { --sachiko-glow: 0 0 20px rgba(220, 38, 38, 0.95); }
 #stage[data-char="sachiko"].fever { --sachiko-glow: 0 0 20px rgba(245, 158, 11, 0.95); }
 #stage[data-char="sachiko"] #girl img { filter: drop-shadow(var(--sachiko-glow)); }
