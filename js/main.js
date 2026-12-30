@@ -77,23 +77,54 @@
   }
   /* ボタン反応: click は指を離してから発火するうえ環境により遅延が入るため、
      pointerdown（触れた瞬間）で実行し後続 click は無視する。
-     キーボード操作（Enter/Space）は click のみ来るのでそちらで拾う。 */
+     キーボード操作（Enter/Space）は click のみ来るのでそちらで拾う。
+     後続 click の無視は要素ごとではなく全体で行う: pointerdown で画面が
+     切り替わると、指を離した時の click は同じ位置にある次の画面の要素
+     （例:「難易度をえらぶ」の真下にある「スタート」）へ届いてしまい、
+     その要素自身は pointerdown を受けていないため素通りしてしまう
+     （難易度画面を飛ばしてゲームが始まる）。そこで pointerdown で
+     実行したタップを記録し、対応する click は届いた先がどこであれ
+     キャプチャ段階で1回だけ止める。時間で判定しないので長押しでも効く。 */
+  var consumedTaps = {}; // pointerId -> {x, y}（pointerdown で実行済みのタップ）
+  function forgetTap(id) { delete consumedTaps[id]; }
+  document.addEventListener("click", function (e) {
+    if (e.detail === 0) return; // キーボード／プログラム的な click は対象外
+    var id = e.pointerId;
+    if (id === undefined || !consumedTaps[id]) {
+      // pointerId が取れない環境向け: 押した位置の近くに来た click を対応付ける
+      id = null;
+      for (var key in consumedTaps) {
+        var tap = consumedTaps[key];
+        if (Math.abs(e.clientX - tap.x) <= 40 && Math.abs(e.clientY - tap.y) <= 40) {
+          id = key;
+          break;
+        }
+      }
+      if (id === null) return;
+    }
+    forgetTap(id);
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  // click が来ないまま終わったタップ（キャンセル等）の記録を残さない。
+  // pointerup 後は click がすぐ来るので、少し待ってから消す。
+  document.addEventListener("pointerup", function (e) {
+    if (consumedTaps[e.pointerId]) setTimeout(forgetTap, 1000, e.pointerId);
+  }, true);
+  document.addEventListener("pointercancel", function (e) {
+    forgetTap(e.pointerId);
+  }, true);
   function onTap(el, fn) {
-    // pointerdown で実行したタップの後続 click は、遅れて届いても必ず1回だけ
-    // 無視する（時間で判定すると、長押しや遅延 click で殺意フォームが
-    // 勝手に戻るなど二重実行になる）。キーボードの click は detail が 0。
-    var suppressNextClick = false;
     el.addEventListener("pointerdown", function (e) {
       if (e.button !== undefined && e.button !== 0) return;
       // スタート等で状態が変わった後にステージのドラッグ開始へ
       // 伝わってキャラが跳ばないよう、ここで止める
       e.stopPropagation();
-      suppressNextClick = true;
+      consumedTaps[e.pointerId] = { x: e.clientX, y: e.clientY };
       fn(e);
     });
     el.addEventListener("click", function (e) {
       e.stopPropagation();
-      if (e.detail > 0 && suppressNextClick) { suppressNextClick = false; return; }
       fn(e);
     });
   }
