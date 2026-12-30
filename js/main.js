@@ -841,6 +841,12 @@
     if (!def) return;
     primeImgSrc(previewLayers[1 - previewActive], evil ? def.normal : def.evil);
   }
+  // 次の殺意変身で要る絵・奇声を最優先で先読みする（出現時・選択時共通）
+  function preloadEvilAssets(id, extraKinds) {
+    preloadImages(charImageSrcs(CHARACTERS[id],
+      ["evil", "evilChibi"].concat(extraKinds || [])), true);
+    preloadVoiceKinds(id, ["evil-start", "start"], true);
+  }
   function primeCardEvil(id) {
     var entry = charCardEntry(id);
     if (!entry || isHiddenLocked(id)) return;
@@ -862,9 +868,11 @@
     specialBtn.setAttribute("aria-label", "必殺技 " + def.specialName + "：" + def.specialDesc);
   }
   var selectSeq = 0;
-  function selectChar(id, pop, onlyCard) {
+  function selectChar(id, pop, onlyCard, forceNormal) {
     if (!CHARACTERS[id]) return 0;
-    if (id !== selectedChar) evil = false; // 別キャラを選ぶと邪悪フォーム解除
+    // 別キャラを選ぶと邪悪フォーム解除。forceNormal は隠しキャラ出現用で、
+    // 直前のキャラが殺意フォームでも必ず通常フォームで出す。
+    if (id !== selectedChar || forceNormal) evil = false;
     selectedChar = id;
     var seq = ++selectSeq;
     if (stage.dataset.char !== id) stage.dataset.char = id;
@@ -893,9 +901,7 @@
         invalidateMetrics();
         setTimeout(invalidateMetrics, 500); // 幅トランジション後
       }
-      // 次タップの殺意変身で要る絵・奇声を最優先で先読みしておく
-      preloadImages(charImageSrcs(CHARACTERS[id], ["evil", "evilChibi"]), true);
-      preloadVoiceKinds(id, ["evil-start", "start"], true);
+      preloadEvilAssets(id);
       preloadImages(charImageSrcs(CHARACTERS[id], ["chibi", "guts", "down"]));
       // 難易度ボイスは次の画面ですぐ使うので全種別より先に（殺意分も）
       preloadVoiceKinds(id, DIFF_VOICE_KINDS);
@@ -948,15 +954,14 @@
         entry.card.style.display = "";
         popCard(entry);
       }
-      // 出現直後の殺意変身で絵・奇声の読み込みを待たないよう優先先読み
-      preloadImages(charImageSrcs(def, ["evil", "evilChibi", "chibi"]), true);
-      preloadVoiceKinds(HIDDEN_CHAR_ID, ["evil-start", "start"], true);
+      preloadEvilAssets(HIDDEN_CHAR_ID, ["chibi"]);
       if (selectSeq !== seqAtReveal) {
         // 読み込み中に別キャラを選んでいたら、選択は上書きせずカードだけ出す
         updateCharCards(selectedChar);
         return;
       }
-      playSelectVoice(selectChar(HIDDEN_CHAR_ID, true));
+      // 出現バナーは殺意変身バナーと同じ要素を上書きしているので消さない
+      playSelectVoice(selectChar(HIDDEN_CHAR_ID, true, false, true));
     }
     var img = new Image();
     img.decoding = "async";
