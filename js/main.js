@@ -4,6 +4,8 @@
   /* ---------- DOM参照と共通ヘルパー ---------- */
   function $(id) { return document.getElementById(id); }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  // 描画座標は整数pxに丸める（小数px移動の再ラスタライズ回避。共通部品）
+  function px(v) { return Math.round(v); }
   function makeEl(tag, className, text) {
     var el = document.createElement(tag);
     if (className) el.className = className;
@@ -61,7 +63,11 @@
   }
   /* プールへ戻す（上限を超えた分は破棄）。粒子・紙吹雪・アイテム共用。 */
   function releasePooled(el, pool, cap) {
-    if (pool.length < cap) pool.push(el); else el.remove();
+    // プール分もDOMに残さない（非表示ノードが数十個溜まると
+    // スタイル再計算・レイヤーツリーの対象が増えてプレイ中が重くなる）。
+    // 再利用時は呼び出し側が appendChild する。
+    el.remove();
+    if (pool.length < cap) pool.push(el);
   }
   // エフェクト要素を隠してプールへ戻す（粒子・フロート文字・紙吹雪共用）
   function releaseFx(el, pool, cap) {
@@ -233,6 +239,15 @@
     el.style.top = y + "px";
     stage.appendChild(el);
     return el;
+  }
+  // 全画面フラッシュは普段 visibility:hidden で描画対象から外し、
+  // 出す時だけ表示する（透明な全画面グラデーション層を常駐させない）。
+  function flashFx(el, opacity, duration) {
+    el.style.visibility = "visible";
+    var anim = el.animate([{ opacity: opacity }, { opacity: 0 }],
+      { duration: duration, easing: "ease-out" });
+    anim.onfinish = function () { el.style.visibility = ""; };
+    return anim;
   }
   function animateRemove(el, keyframes, options) {
     var anim = el.animate(keyframes, options);
@@ -771,6 +786,7 @@
   var evilFlashAnim = null;
   function cancelTransformFx() {
     if (evilFlashAnim) { evilFlashAnim.cancel(); evilFlashAnim = null; }
+    evilFlash.style.visibility = "";
     evilBannerCtl.hide();
   }
   function transformFx(seq) {
@@ -779,8 +795,7 @@
       if (!evil) return;
       evilBannerCtl.show("殺意の波動に目覚めた！", 1750);
       if (evilFlashAnim) evilFlashAnim.cancel();
-      evilFlashAnim = evilFlash.animate(
-        [{ opacity: 0.5 }, { opacity: 0 }], { duration: 380, easing: "ease-out" });
+      evilFlashAnim = flashFx(evilFlash, 0.5, 380);
       sndEvil();
       vibrate([40, 30, 90]);
       if (!reducedMotion) {
@@ -1138,6 +1153,9 @@
   var GAME_TIME = 45;
   var totalTime = GAME_TIME; // 時間+5アイテムで伸びる
   var state = "ready"; // ready | playing | paused | ended
+  // フレーム落ちが続く端末では自動で軽量表示へ落とす（セッション中は維持）。
+  // 判定は frame() 側、効き目は burst/confetti 上限と CSS .lite。
+  var liteMode = false;
   function setState(next) {
     state = next;
     stage.dataset.state = state;
@@ -1461,16 +1479,22 @@
     var half = girlW() / 2;
     girlX = clamp(girlX, half - 14, stageW() - half + 14);
     var tilt = clamp(girlVel * 0.55, -9, 9);
-    // left書き換え（レイアウト対象）をやめ transform だけで動かす
-    var tf = "translate3d(" + girlX.toFixed(1) + "px,0,0) translateX(-50%) rotate(" + tilt.toFixed(2) + "deg)";
+    // left書き換え（レイアウト対象）をやめ transform だけで動かす。
+    // 座標は整数px・傾きは0.2度刻みに丸める（小数px移動は大きなキャラ絵の
+    // 再サンプリングを毎フレーム起こす。丸めても見た目は変わらない）。
+    var tf = "translate3d(" + px(girlX) + "px,0,0) translateX(-50%) rotate(" +
+      (Math.round(tilt * 5) / 5) + "deg)";
     if (tf !== lastGirlTransform) { girl.style.transform = tf; lastGirlTransform = tf; }
     // speech bubble follows the body centre, clamped inside stage。
     // left/top書き込みは2px以上動いた時だけ（topはプレイ中ほぼ不変）。
+    // 吹き出しが隠れている間は left/top（レイアウト対象）を書き換えない。
+    // 表示開始時は say() が lastSpeechX を戻して置き直す。
+    if (!speech.classList.contains("show")) return;
     var halfSpeech = metrics.speechW / 2 + 6;
-    var sx = clamp(girlCenterX(), halfSpeech, stageW() - halfSpeech);
-    var sy = (metrics.girlTop || stageH() - 34 - girlH()) - 12;
-    if (Math.abs(sx - lastSpeechX) >= 2) { speech.style.left = sx + "px"; lastSpeechX = sx; }
-    if (Math.abs(sy - lastSpeechY) >= 2) { speech.style.top = sy + "px"; lastSpeechY = sy; }
+    var sx = Math.round(clamp(girlCenterX(), halfSpeech, stageW() - halfSpeech) / 3) * 3;
+    var sy = px((metrics.girlTop || stageH() - 34 - girlH()) - 12);
+    if (sx !== lastSpeechX) { speech.style.left = sx + "px"; lastSpeechX = sx; }
+    if (sy !== lastSpeechY) { speech.style.top = sy + "px"; lastSpeechY = sy; }
   }
 
   /* voiceKind: "start" / "fever" / "win" / "lose" / "combo" / "item" / "time"
@@ -1493,6 +1517,8 @@
     }
     speech.classList.toggle("ossan", cls === "ossan");
     speech.classList.add("show");
+    lastSpeechX = -999; // 隠れている間にキャラが動いていた分を置き直す
+    if (state !== "ready") placeGirl();
     if (speechTimer) clearTimeout(speechTimer);
     speechTimer = setTimeout(function () { speech.classList.remove("show"); }, ms || 1300);
     if (cls === "ossan") playVoice("pain");
@@ -1609,14 +1635,18 @@
      （変身演出は少し大きく遠くまで）。 */
   /* 粒子・フロート文字・紙吹雪は使い回す（生成/破棄の繰り返しと
      同時アニメーション数がカクつきの元）。上限を超えたら間引く。 */
-  var particlePool = [], activeParticles = 0, PARTICLE_CAP = 64;
+  var particlePool = [], activeParticles = 0, PARTICLE_CAP = 36;
   function burst(x, y, n, colors, opts) {
     if (reducedMotion) n = Math.min(n, 8);
     // 殺意幸子は吸い寄せで同時キャッチが連発する。粒子が溜まっている間は
     // 1回分を間引いて、同時アニメーション数を抑える（派手さは密度で残る）。
-    if (activeParticles > 36) n = Math.ceil(n / 2);
-    if (activeParticles > 52) n = Math.ceil(n / 2);
-    n = Math.min(n, Math.max(0, PARTICLE_CAP - activeParticles));
+    // 上限は36（軽量モード16）: clip-path付き粒子の同時アニメーションが
+    // iOS Safari の合成負荷の中心になるため、以前の64から半減させた。
+    var cap = liteMode ? 16 : PARTICLE_CAP;
+    if (activeParticles > cap * 0.55) n = Math.ceil(n / 2);
+    if (activeParticles > cap * 0.8) n = Math.ceil(n / 2);
+    n = Math.min(n, Math.max(0, cap - activeParticles));
+    x = px(x); y = px(y);
     var cols = colors || PARTICLE_COLORS;
     opts = opts || {};
     var sizeSpread = opts.sizeSpread || 12;
@@ -1636,7 +1666,7 @@
       var sc = (8 + Math.random() * sizeSpread) / 14;
       var ang = Math.random() * Math.PI * 2;
       var dist = distBase + Math.random() * distSpread;
-      var dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist - lift;
+      var dx = px(Math.cos(ang) * dist), dy = px(Math.sin(ang) * dist - lift);
       (function (el) {
         var anim = el.animate([
           { transform: "translate3d(" + x + "px," + y + "px,0) translate(-50%,-50%) scale(" + sc + ") rotate(0deg)", opacity: 1 },
@@ -1653,7 +1683,8 @@
   function floatText(x, y, text, cls) {
     // 同時キャッチで得点文字が重なりすぎる時は間引く（影付き文字は描画が重い）。
     // 大きな告知（big/evil/fever）は優先して出す。
-    if (activeFloats >= 8 && cls !== "big" && cls !== "evil") return;
+    if (activeFloats >= (liteMode ? 3 : 5) && cls !== "big" && cls !== "evil") return;
+    x = px(x); y = px(y);
     activeFloats++;
     var el = floatPool.pop() || makeEl("div");
     el.className = "floatText" + (cls ? " " + cls : "");
@@ -1666,7 +1697,7 @@
       { transform: base + "translate(-50%,-90%) scale(1.12)", opacity: 1, offset: 0.25 },
       { transform: base + "translate(-50%,-190%) scale(1)", opacity: 0 }
     ], { duration: 880, easing: "ease-out" });
-    anim.onfinish = function () { activeFloats--; releaseFx(el, floatPool, 12); };
+    anim.onfinish = function () { activeFloats--; releaseFx(el, floatPool, 8); };
   }
   // 画面中央の大きなお知らせ文字（yRatio はステージ高さに対する割合）
   function floatTextCenter(yRatio, text, cls) {
@@ -1721,8 +1752,8 @@
       function (r) { return 760 + r * 130; }, 110);
   }
   function sachikoFlash() {
-    evilFlash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: "ease-out" });
-    flash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, easing: "ease-out" });
+    flashFx(evilFlash, 1, 700);
+    flashFx(flash, 1, 900);
   }
   /* 破壊の筋肉の波動リング（キャラから画面いっぱいに広がる） */
   function muscleWaveFx(x, y) {
@@ -2073,26 +2104,28 @@
   var CONFETTI_COLORS = ["#f472b6", "#fbbf24", "#a78bfa", "#38bdf8", "#fde047", "#fff"];
   var confettiPool = [], activeConfetti = 0;
   function spawnConfetti() {
-    if (reducedMotion || activeConfetti >= 28) return;
+    // フィーバー中ずっと降るので上限は14（軽量モードではプレイ中出さない）。
+    if (reducedMotion || activeConfetti >= 14) return;
+    if (liteMode && state === "playing") return;
     var p = confettiPool.pop() || makeEl("div", "confetti");
     p.style.display = "";
     activeConfetti++;
     p.style.background = CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)];
-    var w = 6 + Math.random() * 6;
-    p.style.width = w + "px";
-    p.style.height = (w * (0.5 + Math.random())) + "px";
-    p.style.left = (Math.random() * 98) + "%";
-    if (Math.random() < 0.3) p.style.borderRadius = "50%";
+    // 大きさ・位置・丸みは left/width/height（レイアウト対象）ではなく
+    // transform と class だけで表す（基準サイズはCSS側）。
+    p.classList.toggle("round", Math.random() < 0.3);
     stage.appendChild(p);
-    var drift = (Math.random() - 0.5) * 120;
+    var x = px(Math.random() * stageW());
+    var drift = px((Math.random() - 0.5) * 120);
+    var sc = (0.65 + Math.random() * 0.7).toFixed(2);
     var anim = p.animate([
-      { transform: "translate(0,0) rotate(0deg)", opacity: 1 },
-      { transform: "translate(" + drift + "px," + (stageH() + 40) + "px) rotate(" + (360 + Math.random() * 540) + "deg)", opacity: 0.85 }
+      { transform: "translate3d(" + x + "px,-16px,0) rotate(0deg) scale(" + sc + ")", opacity: 1 },
+      { transform: "translate3d(" + (x + drift) + "px," + (stageH() + 24) + "px,0) rotate(" +
+          px(360 + Math.random() * 540) + "deg) scale(" + sc + ")", opacity: 0.85 }
     ], { duration: 1700 + Math.random() * 1100, easing: "cubic-bezier(.25,.6,.45,1)" });
     anim.onfinish = function () {
       activeConfetti--;
-      p.style.borderRadius = "";
-      releaseFx(p, confettiPool, 28);
+      releaseFx(p, confettiPool, 14);
     };
   }
   function spawnConfettiN(n) {
@@ -2152,7 +2185,7 @@
     var margin = 34;
     var speedBase = (150 + (elapsed / totalTime) * 190) * diffDef().speed;
     var spawnX = margin + Math.random() * Math.max(10, stageW() - margin * 2);
-    el.style.transform = "translate3d(" + (spawnX - (type === "cloud" ? 29 : info.power ? 28 : 23)) + "px,-84px,0)";
+    el.style.transform = "translate3d(" + px(spawnX - (type === "cloud" ? 29 : info.power ? 28 : 23)) + "px,-84px,0)";
     items.push({
       el: el, type: type,
       x: spawnX,
@@ -2180,8 +2213,11 @@
     if (idx >= 0) items.splice(idx, 1);
   }
   function setItemTransform(it, x) {
-    it.el.style.transform =
-      "translate3d(" + (x - it.size / 2) + "px," + (it.y - it.size / 2) + "px,0) rotate(" + it.rot + "deg)";
+    // 整数px・整数度に丸めて、変わらないフレームは書き込まない
+    // （小数pxのSVG移動は毎フレーム再ラスタライズになりやすい）。
+    var tf = "translate3d(" + px(x - it.size / 2) + "px," +
+      px(it.y - it.size / 2) + "px,0) rotate(" + px(it.rot) + "deg)";
+    if (tf !== it._tf) { it.el.style.transform = tf; it._tf = tf; }
   }
   // いたずら雲をハートに変える（真・居合で単体、turnCloudsIntoHearts で一括）。
   // innerHTML(SVG) の再解析を避け、プール済みハート要素と差し替える。
@@ -2401,7 +2437,7 @@
       bounceGirl("hurtShake");
       sndCloud();
       say(line("cloud"), 1300, "ossan"); // 全員共通のおっさん声
-      flash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: "ease-out" });
+      flashFx(flash, 1, 420);
       vibrate(60);
     }
     updateHud();
@@ -2544,6 +2580,7 @@
     score = 0; combo = 0; maxCombo = 0; caught = 0;
     timeLeft = totalTime; elapsed = 0; spawnTimer = 0.25; lastTickSec = totalTime;
     girlX = targetX = stageW() / 2;
+    frameMsEma = 16.7; playFrames = 0;
     resetResultPose();
     setSprite("chibi");
     setState("playing");
@@ -2973,10 +3010,23 @@
   /* ---------- main loop ---------- */
   var lastT = performance.now();
   var hudTimer = 0;
+  var frameMsEma = 16.7, playFrames = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    var dt = Math.min(0.05, (now - lastT) / 1000);
+    var rawMs = now - lastT;
+    var dt = Math.min(0.05, rawMs / 1000);
     lastT = now;
+    // プレイ中のフレーム間隔を測り、落ちが続く端末は軽量表示へ自動で落とす
+    // （粒子・紙吹雪の上限と背景・発光の描画を削る。見た目はほぼ同じ）。
+    if (state === "playing" && !liteMode && rawMs > 0 && rawMs < 250) {
+      frameMsEma += (rawMs - frameMsEma) * 0.04;
+      playFrames++;
+      if ((playFrames > 60 && frameMsEma > 26) ||
+          (playFrames > 150 && frameMsEma > 19.5)) {
+        liteMode = true;
+        stage.classList.add("lite");
+      }
+    }
 
     // keyboard movement
     if (state === "playing") {
