@@ -805,7 +805,7 @@
       var bx = previewCenter ? previewCenter.x : stageW() / 2;
       var by = previewCenter ? previewCenter.y : stageH() * 0.38;
       if (selectedChar === HIDDEN_CHAR_ID) {
-        // 殺意幸子は別格: リング3重＋紅白金粒子＋紙吹雪
+        // 殺意幸子は別格: リング3重＋赤白金粒子＋紙吹雪
         sachikoRings(bx, by, 3, 3);
         burst(bx, by, 54, SACHIKO_COLORS.concat("#7f1d1d"),
           { sizeSpread: 15, distBase: 60, distSpread: 130, lift: 55, durBase: 700, durSpread: 420 });
@@ -1739,7 +1739,7 @@
       ]; },
       function () { return 460; });
   }
-  /* 幸子専用の派手演出: 紅白金のリング＋放射粒子。
+  /* 幸子専用の派手演出: 赤白金のリング＋放射粒子。
      filter/blurは使わず transform/opacity のみで軽く。 */
   var SACHIKO_COLORS = ["#dc2626", "#f59e0b", "#ffffff", "#f472b6", "#fde047"];
   function sachikoRings(x, y, count, maxScale) {
@@ -2497,7 +2497,7 @@
         "怨念回収！" + (got.total > 0 ? " +" + got.total : "") + (got.gotPower ? " アイテムも！" : ""), "evil");
       sndGrudge();
     },
-    // ラスボス幸子「紅白・鳳凰乱舞」: 雲を全部ハート化＋30個シャワー＋10秒フィーバー
+    // ラスボス幸子「鳳凰乱舞」: 雲を全部ハート化＋30個シャワー＋10秒フィーバー
     sachiko: function () {
       var turned = turnCloudsIntoHearts(function (it) {
         burst(it.x, it.y, 8, SACHIKO_COLORS);
@@ -2514,7 +2514,7 @@
       spawnConfettiN(12);
       shakeStage(9);
       floatTextCenter(0.42,
-        "紅白・鳳凰乱舞！" + (turned > 0 ? " 雲" + turned + "個がハートに！" : "") + " 10秒フィーバー！", "big");
+        charDef().specialName + "！" + (turned > 0 ? " 雲" + turned + "個がハートに！" : "") + " 10秒フィーバー！", "big");
     }
   };
   function activateSpecial() {
@@ -2975,7 +2975,7 @@
         var mdx = centerX - it.x;
         if (Math.abs(mdx) < 250) it.x += mdx * Math.min(1, dt * 3.4);
       }
-      // 紅白・鳳凰の衣装（殺意幸子）: 良いもの・アイテムが常に衣装へ吸い寄せられる（雲は吸わない）
+      // 鳳凰の衣装（殺意幸子）: 良いもの・アイテムが常に衣装へ吸い寄せられる（雲は吸わない）
       if (phoenixOn && good &&
           it.y > catchTop - 420 && it.y < catchBottom + 30) {
         var pdx = centerX - it.x;
