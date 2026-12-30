@@ -1873,3 +1873,77 @@ body {
 #stage.evil[data-state="playing"] #evilAura { animation: none; opacity: 0.9; }
 #stage.fever[data-state="playing"] #feverGlow { animation: none; opacity: 0.85; }
 #stage[data-state="playing"] #effectRing { animation: none; box-shadow: none; }
+
+/* ---------- プレイ中軽量化（根本対策） ----------
+   重さの中心は「毎フレーム再描画される大きな面」と「常時アニメーション
+   する層の数」。プレイ中だけ以下を止める／単純化する（見た目はほぼ同じ。
+   メニュー・リザルトの演出は従来通り）。 */
+/* 背景は静止画にする（雲・星の常時アニメーションを止める） */
+#stage[data-state="playing"] .cloud,
+#stage[data-state="playing"] .twinkle { animation-play-state: paused; }
+/* キャラ: 3D文脈と上下ボブを切る。ボブが動くと、オーラ・範囲リング・
+   影を含むキャラ層全体が毎フレーム再描画される。キャッチ時の跳ねは残る。 */
+#stage[data-state="playing"] #girl { perspective: none; }
+#stage[data-state="playing"] #girl3d,
+#stage[data-state="playing"] #girlFloat { transform-style: flat; }
+#stage[data-state="playing"] #girl img { animation: none; }
+/* will-change の付けすぎは層（メモリ）を増やす。アイテム・粒子・紙吹雪・
+   フロート文字は transform アニメーション自体で合成されるので外す。 */
+#stage[data-state="playing"] .item,
+.particle, .confetti, .floatText { will-change: auto; }
+#effectRing, #evilAura, #feverGlow { will-change: auto; }
+/* 範囲リングの破線は移動のたびに描き直しが重い。プレイ中は実線にする。 */
+#stage[data-state="playing"] #catchRange {
+  border-style: solid; border-width: 3px; opacity: 0.85;
+}
+/* オーラは二重グラデーション→一重、範囲も少し絞る（赤みは残る） */
+#stage.evil[data-state="playing"] #evilAura {
+  inset: -8% -20% -2%;
+  background: radial-gradient(ellipse 46% 62% at 50% 58%,
+    rgba(220, 38, 38, 0.5), rgba(127, 29, 29, 0.22) 58%, rgba(0,0,0,0) 76%);
+}
+/* フィーバー画面端グロー: 大きな inset 影のぼかしを浅くする */
+#stage.fever[data-state="playing"] #feverGlow {
+  box-shadow: inset 0 0 0 5px rgba(251, 191, 36, 0.75),
+    inset 0 0 24px rgba(245, 158, 11, 0.45);
+}
+/* HUDピル: 半透明＋影は下を流れるアイテムと毎フレーム合成される。
+   プレイ中は不透明寄り・影なしにする。 */
+#stage[data-state="playing"] .pill,
+#stage[data-state="playing"] .iconBtn,
+#stage[data-state="playing"] .effectPill {
+  box-shadow: none;
+}
+#stage[data-state="playing"] .pill,
+#stage[data-state="playing"] .iconBtn { background: rgba(255, 255, 255, 0.95); }
+#stage[data-state="playing"] #comboPill { transition: none; }
+#stage[data-state="playing"] #timePill.danger,
+#stage[data-state="playing"] #feverPill.ending { animation: none; }
+/* 必殺ボタン: filter と大きな影を外す（発動可の輪と脈動は残す） */
+#stage[data-state="playing"] #specialBtn { filter: none; box-shadow: none; }
+#stage[data-state="playing"] #specialBtn.ready {
+  box-shadow: 0 0 0 5px rgba(253, 224, 71, 0.55);
+}
+/* アイテムのパルス拡大は毎フレームSVGを描き直す。プレイ中は止める
+   （名前ラベルでアイテムだと分かる）。 */
+#stage[data-state="playing"] .item.powerItem svg { animation: none; }
+/* フロート文字・吹き出しのぼかし影を浅くする */
+#stage[data-state="playing"] .floatText { text-shadow: 0 2px 0 #fff; }
+#stage[data-state="playing"] .floatText.evil {
+  text-shadow: 0 2px 0 #450a0a, 0 0 6px rgba(220, 38, 38, 0.8);
+}
+#stage[data-state="playing"] #speech {
+  box-shadow: 0 3px 8px rgba(120, 90, 200, 0.22);
+  transition: opacity 0.15s;
+}
+/* 全画面フラッシュは出す時だけ表示（JS flashFx が visibility を切り替える） */
+#flash, #evilFlash { visibility: hidden; }
+/* 紙吹雪の基準サイズ（大きさの違いは transform scale で付ける） */
+.confetti { left: 0; top: 0; width: 9px; height: 6px; }
+.confetti.round { border-radius: 50%; }
+/* 自動軽量モード（フレーム落ちが続く端末）: 背景と発光をさらに削る */
+#stage.lite[data-state="playing"] #skyFx { display: none; }
+#stage.lite[data-state="playing"] #feverGlow { display: none; }
+#stage.lite.evil[data-state="playing"] #evilAura { opacity: 0.55; }
+#stage.lite[data-state="playing"] #specialBtn.ready { animation: none; }
+#stage.lite[data-state="playing"] .item.returningItem svg { animation: none; }
