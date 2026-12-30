@@ -1947,3 +1947,18 @@ body {
 #stage.lite.evil[data-state="playing"] #evilAura { opacity: 0.55; }
 #stage.lite[data-state="playing"] #specialBtn.ready { animation: none; }
 #stage.lite[data-state="playing"] .item.returningItem svg { animation: none; }
+
+/* ---------- プレイ中軽量化（追加） ----------
+   背景の雲・星は止めても層として合成され続ける（30個）ため、
+   プレイ中は丸ごと非表示にする（メニュー・リザルトでは従来通り）。
+   全画面グロー／リングのぼかし・グラデーションもプレイ中は単純化。 */
+#stage[data-state="playing"] #skyFx { display: none; }
+#stage.fever[data-state="playing"] #feverGlow {
+  box-shadow: inset 0 0 0 5px rgba(251, 191, 36, 0.75);
+}
+#stage[data-state="playing"] #effectRing { background: none; }
+#stage[data-state="playing"] #catchRange { border-width: 2px; opacity: 0.55; }
+#stage.evil[data-state="playing"] #evilAura { inset: -4% -12% 0; opacity: 0.75; }
+/* 軽量モード: 粒子の星型クリップをやめて丸にする（描画が軽い） */
+#stage.lite[data-state="playing"] .particle { clip-path: none; border-radius: 50%; }
+#stage.lite[data-state="playing"] #catchRange { display: none; }
