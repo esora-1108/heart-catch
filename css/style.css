@@ -586,14 +586,6 @@ body {
     0 12px 30px rgba(180, 83, 9, 0.45);
   opacity: 0; pointer-events: none;
 }
-#feverBanner.show { animation: feverPop 1.5s ease-out forwards; }
-@keyframes feverPop {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) rotate(-6deg); }
-  16% { opacity: 1; transform: translate(-50%, -50%) scale(1.14) rotate(2deg); }
-  28% { transform: translate(-50%, -50%) scale(1) rotate(-1.5deg); }
-  78% { opacity: 1; transform: translate(-50%, -56%) scale(1.02) rotate(-1.5deg); }
-  100% { opacity: 0; transform: translate(-50%, -72%) scale(1.05) rotate(-1.5deg); }
-}
 
 #feverPill {
   display: none;
@@ -1227,14 +1219,6 @@ body {
   text-shadow: 0 3px 0 #7f1d1d, 0 0 26px rgba(220, 38, 38, 0.95), 0 12px 30px rgba(0,0,0,0.6);
   opacity: 0; pointer-events: none;
 }
-#evilBanner.show { animation: evilPop 1.7s ease-out forwards; }
-@keyframes evilPop {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) rotate(-5deg); }
-  14% { opacity: 1; transform: translate(-50%, -50%) scale(1.12) rotate(1.5deg); }
-  26% { transform: translate(-50%, -50%) scale(1) rotate(-1deg); }
-  78% { opacity: 1; transform: translate(-50%, -54%) scale(1.02) rotate(-1deg); }
-  100% { opacity: 0; transform: translate(-50%, -70%) scale(1.04) rotate(-1deg); }
-}
 
 /* ---------- キャラセレクト: 選択中キャラの大きな立ち絵プレビュー ----------
    画面上部に大きな立ち絵、その下に今まで通りの横並びキャラカード。
@@ -1298,7 +1282,7 @@ body {
 #previewEvilText {
   position: absolute; left: 50%; top: 27%;
   transform: translate(-50%, -50%) rotate(-6deg);
-  pointer-events: none; opacity: 0;
+  pointer-events: none; opacity: 0; visibility: hidden;
   white-space: nowrap; text-align: center; line-height: 1;
   font-size: clamp(62px, 17.5vw, 98px); font-weight: 800;
   letter-spacing: -0.04em;
@@ -1322,7 +1306,7 @@ body {
     rgba(0, 0, 0, 0.6) 84%, rgba(0, 0, 0, 0));
 }
 #stage.evil #previewEvilText {
-  opacity: 1;
+  opacity: 1; visibility: visible;
   animation: evilTextPulse 0.55s ease-in-out infinite alternate;
 }
 @keyframes evilTextPulse {
@@ -1525,10 +1509,9 @@ body {
   .previewImgLayer, #previewInner.pop, #previewAura, #previewEvilText,
   .resultSpark, #resultDragHint, #gloomCloud, #gloomCloud .rain,
   .item.powerItem svg, #girl.shieldOn #effectRing, #girl.magnetOn #effectRing,
-  #stage.fever, #stage.fever #feverGlow, #feverBanner.show, #feverPill.ending,
-  #evilAura, #evilBanner.show, .item.returningItem svg { animation: none !important; }
+  #stage.fever, #stage.fever #feverGlow, #feverPill.ending,
+  #evilAura, .item.returningItem svg { animation: none !important; }
   .resultSpark { opacity: 0.75; }
-  #feverBanner.show { opacity: 1; transform: translate(-50%, -50%); }
 }
 
 /* ---------- 見切れ対策（iPhone Safari のブラウザバーあり等、表示領域が短い時） ----------
