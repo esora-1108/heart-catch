@@ -151,30 +151,30 @@
       nameHtml: "ラスボス<br>幸子", // 表示は「ラスボス／幸子」の2行（ランキング保存名は従来通り）
       shortName: "幸子",
       hidden: true,
-      evilSkill: "phoenix", // 紅白・鳳凰の衣装
+      evilSkill: "phoenix", // 鳳凰の衣装
       catchMult: 2, // 通常スキルは範囲2倍のみ
       evilCatchMult: 3, // 殺意スキルは範囲3倍＋吸い寄せ
       altEvil: "殺意の波動に目覚めたラスボス幸子（白目で髪が逆立ち、ボロボロの巨大衣装に赤黒いオーラ）",
-      evilSkillName: "紅白・鳳凰の衣装",
+      evilSkillName: "鳳凰の衣装",
       evilSkillDesc: "キャッチ範囲3倍＋良いものが衣装に吸い寄せられる！",
       altEvilChibi: "殺意の波動に目覚めた2頭身のラスボス幸子（白目で髪が逆立ち、赤黒い炎）",
-      altNormal: "紅白の巨大で豪華な衣装に鳳凰を背負った演歌歌手ラスボス幸子",
+      altNormal: "巨大で豪華な衣装に鳳凰を背負った演歌歌手ラスボス幸子",
       altChibi: "2頭身のラスボス幸子",
       voicePrefix: "sachiko",
       skillName: "巨大衣装キャッチ",
-      specialName: "紅白・鳳凰乱舞",
+      specialName: "鳳凰乱舞",
       specialNameBtn: "鳳凰\n乱舞",
       specialDesc: "雲を全部ハート化＋30個シャワー＋10秒フィーバー",
-      specialLine: "必殺！紅白・鳳凰乱舞！",
+      specialLine: "必殺！鳳凰乱舞！",
       skillDesc: "衣装が巨大！キャッチ範囲が2倍広い",
       lines: {
-        start: "さあ、紅白の舞台よ。全部受け止めてあげるわ。",
+        start: "さあ、大舞台よ。全部受け止めてあげるわ。",
         star: "あら、お星さま。私にふさわしいわね",
         miss: "あら、逃げちゃったのね",
         fever: "フィーバーよ！鳳凰よ、舞い上がりなさい！",
         time: "あと10秒。フィナーレを飾りなさい。",
         combo20: "20コンボ！大トリの貫禄ね",
-        combo30: "30コンボ！紅白の女王よ！",
+        combo30: "30コンボ！舞台の女王よ！",
         endGuts: "当然よ。大トリは私なの。",
         endDown: "あら……衣装が重かっただけよ。",
         endGood: "ふふ、華やかだったでしょう",
@@ -191,7 +191,7 @@
     ["normal", "evil", "chibi", "evilChibi"].forEach(function (kind) {
       def[kind] = "assets/images/" + id + "-" + kind.replace("evilChibi", "evil-chibi") + ".webp" +
         // 幸子は差し替え前の絵がキャッシュされている端末向けに新版を確実に読ませる
-        (def.hidden ? "?v=20261230ah" : "");
+        (def.hidden ? "?v=20261230ai" : "");
     });
     if (def.resultPoses) {
       def.guts = "assets/images/" + id + "-guts.webp";
