@@ -1,0 +1,23 @@
+name: unpack sachiko-voice2
+on:
+  push:
+    paths:
+      - '.github/workflows/unpack-sachiko-voice2.yml'
+      - 'sachiko-voice2.zip'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p assets/audio
+          unzip -o sachiko-voice2.zip -d assets/audio
+          rm sachiko-voice2.zip .github/workflows/unpack-sachiko-voice2.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Unpack sachiko-voice2.zip into assets/audio"
+          git push
