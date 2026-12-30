@@ -1,0 +1,24 @@
+name: Unzip sachiko-img4
+on:
+  push:
+    paths:
+      - '.github/workflows/unzip-sachiko-img4.yml'
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip images and clean up
+        run: |
+          mkdir -p assets/images /tmp/sachiko-img4
+          unzip -o sachiko-img4.zip -d /tmp/sachiko-img4
+          find /tmp/sachiko-img4 -type f ! -name '.*' -exec cp -f {} assets/images/ \;
+          ls -la assets/images
+          rm -f sachiko-img4.zip .github/workflows/unzip-sachiko-img4.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Unzip sachiko-img4 into assets/images and remove zip/workflow"
+          git push
