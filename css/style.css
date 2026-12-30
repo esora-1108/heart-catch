@@ -1723,7 +1723,7 @@ body {
 #stage.evil #specialGaugeFill { background: linear-gradient(180deg, #f87171, #7f1d1d); }
 @media (prefers-reduced-motion: reduce) { #specialBtn.ready { animation: none; } }
 
-/* ---------- 隠しキャラ「ラスボス幸子」: 紅白＋金 ---------- */
+/* ---------- 隠しキャラ「ラスボス幸子」: 赤白＋金 ---------- */
 #stage[data-char="sachiko"] {
   --accent: #dc2626; --accent-deep: #b91c1c;
   --sachiko-glow: 0 0 14px rgba(245, 158, 11, 0.75);
