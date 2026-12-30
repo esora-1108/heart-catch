@@ -15,6 +15,17 @@
     return parent;
   }
   function vibrate(pattern) { if (navigator.vibrate) navigator.vibrate(pattern); }
+  // 一定間隔より短い連続実行を間引くゲート（同時キャッチ対策の共通部品）。
+  // 戻り値の関数が true の時だけ実行してよい。
+  function throttleGate(ms) {
+    var last = 0;
+    return function () {
+      var now = performance.now();
+      if (now - last < ms) return false;
+      last = now;
+      return true;
+    };
+  }
   /* 画像差し替えは変わる時だけ。同じURLでも src 再代入は
      再読み込み・再デコードの引き金になり得るため。 */
   function setImgSrc(img, src) {
@@ -383,7 +394,9 @@
   function tones(list) {
     list.forEach(function (n) { tone(n[0], n[1], n[2], n[3], n[4]); });
   }
+  var catchSndGate = throttleGate(55);
   function sndCatch(combo) {
+    if (!catchSndGate()) return; // 同時キャッチの音の重なりを間引く
     var f = SCALE[Math.min(combo, SCALE.length - 1)];
     tones([[f, 0.22, "sine", 0.24], [f * 2, 0.14, "sine", 0.07]]);
   }
@@ -1181,6 +1194,11 @@
   var entryStatus = $("entryStatus");
   var lastRankRows = null;
   var rankReqSeq = 0;
+  // ランキングの難易度タブ（"all" か DIFFS のキー）。タイトル／リザルトで共有。
+  // 記録は character 欄に "lavender:hard" 形式で難易度が入っているので、
+  // サーバー側で末尾一致（like *:hard）で絞る。難易度なしの旧記録は「すべて」のみ。
+  var rankTab = "all";
+  var rankCache = {}; // tab -> rows（タブ切替を即時にし、再取得は裏で更新）
   var myEntryId = null;
   var entrySending = false, entrySubmitted = false, entryGameSeq = 0;
 
@@ -1256,12 +1274,15 @@
       [makeEl("span", "rankNum", idx + 1), name, chr, diff,
        makeEl("span", "rankDate", rankDateText(row.created_at)), score]);
   }
-  function renderRankings(rows) {
+  function renderRankings(rows, loading) {
     rankBodies.forEach(function (body) {
       body.innerHTML = "";
       if (!rows || rows.length === 0) {
         body.appendChild(makeEl("p", "rankMsg",
-          rows ? "まだ記録がないよ。1位をねらおう！" : "ランキングをよみこめなかったよ"));
+          loading ? "よみこみ中…"
+            : rows ? (rankTab === "all" ? "まだ記録がないよ。1位をねらおう！"
+                : DIFFS[rankTab].label + "の記録はまだないよ。1位をねらおう！")
+            : "ランキングをよみこめなかったよ"));
         return;
       }
       var list = makeEl("ol", "rankList");
@@ -1271,21 +1292,58 @@
       body.appendChild(list);
     });
   }
+  var RANK_TABS = [["all", "すべて"]].concat(
+    DIFF_ORDER.map(function (id) { return [id, DIFFS[id].label]; }));
+  var rankTabBtns = [];
+  function syncRankTabs() {
+    rankTabBtns.forEach(function (btn) {
+      var on = btn.getAttribute("data-rank-tab") === rankTab;
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+  }
+  function setRankTab(tab, fetchFresh) {
+    if (tab !== "all" && !DIFFS[tab]) tab = "all";
+    rankTab = tab;
+    syncRankTabs();
+    if (rankCache[tab]) { lastRankRows = rankCache[tab]; renderRankings(lastRankRows); }
+    else renderRankings(null, true);
+    if (fetchFresh !== false) fetchRanking();
+  }
+  // タイトル／リザルト両方のタブ行を生成（タップがタイトル遷移に伝わらないよう止める）
+  document.querySelectorAll(".rankTabs").forEach(function (box) {
+    RANK_TABS.forEach(function (tab) {
+      var btn = makeEl("button", "rankTab", tab[1]);
+      btn.type = "button";
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("data-rank-tab", tab[0]);
+      btn.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (rankTab !== tab[0]) setRankTab(tab[0]);
+      });
+      rankTabBtns.push(btn);
+      box.appendChild(btn);
+    });
+  });
+  syncRankTabs();
   function fetchRanking() {
+    var tab = rankTab;
     var seq = ++rankReqSeq;
-    return supabaseFetch(
-      "/rest/v1/scores?select=id,name,score,character,created_at&order=score.desc,created_at.asc&limit=" + RANK_LIMIT,
-      { method: "GET" }
-    ).then(function (rows) {
+    var path = "/rest/v1/scores?select=id,name,score,character,created_at" +
+      "&order=score.desc,created_at.asc&limit=" + RANK_LIMIT +
+      (tab === "all" ? "" : "&character=like.*" + encodeURIComponent(":" + tab));
+    return supabaseFetch(path, { method: "GET" }).then(function (rows) {
       if (!Array.isArray(rows)) rows = [];
-      if (seq === rankReqSeq) {
+      rankCache[tab] = rows;
+      if (seq === rankReqSeq && tab === rankTab) {
         lastRankRows = rows;
         renderRankings(rows);
       }
       return rows;
     }).catch(function () {
       // 通信失敗でもゲームは止めない。前に取れた表示があれば残す。
-      if (seq === rankReqSeq && !lastRankRows) renderRankings(null);
+      if (seq === rankReqSeq && tab === rankTab && !rankCache[tab]) renderRankings(null);
       return null;
     });
   }
@@ -1330,12 +1388,14 @@
       } else {
         myEntryId = insertedId;
       }
+      // 登録後は自分の難易度タブに切り替えて、その中での順位を見せる
+      setRankTab(gameDiff, false);
       return fetchRanking().then(function (top) {
         if (seq !== entryGameSeq || !top || !insertedId) return;
         var inTop = top.some(function (r) { return r.id === insertedId; });
         entryStatus.textContent = inTop
-          ? "TOP" + RANK_LIMIT + "入り！登録したよ！"
-          : "登録したよ！TOP" + RANK_LIMIT + "入りはならず…つぎがんばろう";
+          ? DIFFS[gameDiff].label + " TOP" + RANK_LIMIT + "入り！登録したよ！"
+          : "登録したよ！" + DIFFS[gameDiff].label + " TOP" + RANK_LIMIT + "入りはならず…つぎがんばろう";
       });
     }).catch(function () {
       if (seq !== entryGameSeq) { fetchRanking(); return; }
@@ -1456,7 +1516,13 @@
     if (q !== lastQ) el.style.transform = "scaleX(" + (q / 200) + ")";
     return q;
   }
-  function updateHud() {
+  var lastHudAt = 0, hudPending = false;
+  function updateHud(force) {
+    // 同時キャッチで1フレームに何度も呼ばれても1回にまとめる。
+    // 間引いた分は定期更新（20Hz）で追いつく。画面遷移などは force。
+    var nowH = performance.now();
+    if (!force && state === "playing" && nowH - lastHudAt < 34) { hudPending = true; return; }
+    lastHudAt = nowH; hudPending = false;
     if (score !== lastHud.score) { scoreVal.textContent = score; lastHud.score = score; }
     var mult = scoreMult();
     if (combo !== lastHud.combo || mult !== lastHud.mult) {
@@ -1507,7 +1573,7 @@
     }
     updateSpecialBtn();
     toggleClassIf(girl, "shieldOn", barrierCount > 0 && state === "playing");
-    toggleClassIf(girl, "magnetOn", magnetLeft > 0 && state === "playing" || phoenixOn);
+    toggleClassIf(girl, "magnetOn", magnetLeft > 0 && state === "playing");
     var sec = Math.max(0, Math.ceil(timeLeft));
     if (sec !== lastHud.sec) { timeVal.textContent = sec; lastHud.sec = sec; }
     lastHud.timeBarQ = setBarScale(timeBar, timeLeft / totalTime, lastHud.timeBarQ);
@@ -1525,6 +1591,10 @@
   var particlePool = [], activeParticles = 0, PARTICLE_CAP = 64;
   function burst(x, y, n, colors, opts) {
     if (reducedMotion) n = Math.min(n, 8);
+    // 殺意幸子は吸い寄せで同時キャッチが連発する。粒子が溜まっている間は
+    // 1回分を間引いて、同時アニメーション数を抑える（派手さは密度で残る）。
+    if (activeParticles > 36) n = Math.ceil(n / 2);
+    if (activeParticles > 52) n = Math.ceil(n / 2);
     n = Math.min(n, Math.max(0, PARTICLE_CAP - activeParticles));
     var cols = colors || PARTICLE_COLORS;
     opts = opts || {};
@@ -1558,8 +1628,12 @@
       })(p);
     }
   }
-  var floatPool = [];
+  var floatPool = [], activeFloats = 0;
   function floatText(x, y, text, cls) {
+    // 同時キャッチで得点文字が重なりすぎる時は間引く（影付き文字は描画が重い）。
+    // 大きな告知（big/evil/fever）は優先して出す。
+    if (activeFloats >= 8 && cls !== "big" && cls !== "evil") return;
+    activeFloats++;
     var el = floatPool.pop() || makeEl("div");
     el.className = "floatText" + (cls ? " " + cls : "");
     el.style.display = "";
@@ -1571,7 +1645,7 @@
       { transform: base + "translate(-50%,-90%) scale(1.12)", opacity: 1, offset: 0.25 },
       { transform: base + "translate(-50%,-190%) scale(1)", opacity: 0 }
     ], { duration: 880, easing: "ease-out" });
-    anim.onfinish = function () { releaseFx(el, floatPool, 12); };
+    anim.onfinish = function () { activeFloats--; releaseFx(el, floatPool, 12); };
   }
   // 画面中央の大きなお知らせ文字（yRatio はステージ高さに対する割合）
   function floatTextCenter(yRatio, text, cls) {
@@ -1655,9 +1729,11 @@
   }
   /* キャッチ時の跳ね／震えは WAAPI で。class付け替え＋offsetWidth読み
      （強制レイアウト）を毎キャッチやらない。 */
-  var girlBounceAnim = null;
+  var girlBounceAnim = null, bounceGate = throttleGate(140);
   function bounceGirl(cls) {
     if (reducedMotion) return;
+    // 同時キャッチで毎回アニメーションを作り直さない（hurtShake は優先）
+    if (cls !== "hurtShake" && !bounceGate()) return;
     if (girlBounceAnim) girlBounceAnim.cancel();
     girlBounceAnim = cls === "hurtShake"
       ? girlImg.animate([
@@ -2367,18 +2443,18 @@
     // ラスボス幸子「紅白・鳳凰乱舞」: 雲を全部ハート化＋30個シャワー＋10秒フィーバー
     sachiko: function () {
       var turned = turnCloudsIntoHearts(function (it) {
-        burst(it.x, it.y, 14, SACHIKO_COLORS);
+        burst(it.x, it.y, 8, SACHIKO_COLORS);
       });
       startShower(30);
       startFever(10);
       sachikoFlash();
       sachikoRings(girlX, girlFxY(0.6), 4, 4.2);
-      burst(girlX, girlFxY(0.7), 56, SACHIKO_COLORS,
+      burst(girlX, girlFxY(0.7), 40, SACHIKO_COLORS,
         { sizeSpread: 16, distBase: 70, distSpread: 160, lift: 70, durBase: 800, durSpread: 450 });
       [0.15, 0.85].forEach(function (fx) {
-        burst(stageW() * fx, stageH() * 0.3, 24, SACHIKO_COLORS);
+        burst(stageW() * fx, stageH() * 0.3, 16, SACHIKO_COLORS);
       });
-      spawnConfettiN(18);
+      spawnConfettiN(12);
       shakeStage(9);
       floatTextCenter(0.42,
         "紅白・鳳凰乱舞！" + (turned > 0 ? " 雲" + turned + "個がハートに！" : "") + " 10秒フィーバー！", "big");
@@ -2395,7 +2471,7 @@
     bounceGirl("catchBounce");
     if (selectedChar === HIDDEN_CHAR_ID) {
       sachikoRings(girlX, girlFxY(0.6), 3, 3.6);
-      burst(girlX, girlFxY(0.7), 48, SACHIKO_COLORS,
+      burst(girlX, girlFxY(0.7), 36, SACHIKO_COLORS,
         { sizeSpread: 15, distBase: 60, distSpread: 140, lift: 60, durBase: 750, durSpread: 420 });
     } else {
       burst(girlX, girlFxY(0.7), 22, particleColors());
@@ -2487,7 +2563,7 @@
     statCombo.textContent = maxCombo;
     statBest.textContent = best;
     bestLine.textContent = "ベストスコア：" + best + " 点（" + diffDef().label + "）";
-    fetchRanking();
+    setRankTab(gameDiff); // リザルトは今回の難易度のランキングを表示
     setResultHidden(false, true);
     endOverlay.classList.remove("hidden");
     endOverlay.scrollTop = endOverlay.scrollHeight;
@@ -2923,7 +2999,7 @@
     // HUDの定期更新は20Hzで十分（スコア・コンボ等はキャッチ時に即時更新される）。
     // 毎フレームのDOM書き換え判定と文字列生成を避ける。
     hudTimer += dt;
-    if (hudTimer >= 0.05) { hudTimer = 0; updateHud(); }
+    if (hudTimer >= 0.05 || (hudPending && hudTimer >= 0.034)) { hudTimer = 0; updateHud(true); }
     updateSpawning(dt);
     updateItems(dt);
   }
