@@ -529,6 +529,35 @@ body {
 }
 .floatText.minus { color: #6d5aa8; }
 .floatText.big { font-size: 30px; color: #f59e0b; }
+/* キャッチ得点ポップアップはキャラ別カラー（殺意時は赤黒寄り） */
+.floatText.scorePop.char-lavender { color: #d946ef; }
+.floatText.scorePop.char-swordsman { color: #2563eb; }
+.floatText.scorePop.char-oneesan { color: #d97706; }
+.floatText.scorePop.char-gloomy { color: #7c3aed; }
+.floatText.scorePop.char-sachiko { color: #dc2626; text-shadow: 0 2px 0 #fff, 0 0 12px rgba(245,158,11,0.95); }
+.floatText.scorePop.evilPop { color: #b91c1c; text-shadow: 0 2px 0 #1c0509, 0 0 12px rgba(220,38,38,0.8); }
+.floatText.comboMilestone {
+  font-size: clamp(30px, 9vw, 44px); letter-spacing: 0.05em; color: #fff;
+  text-shadow: 0 3px 0 #db2777, 0 6px 0 rgba(219,39,119,0.4), 0 0 24px rgba(251,191,36,0.95);
+}
+/* キャッチ位置の小さなリング＋斬撃風ライン（色はキャラ別、殺意時は赤黒） */
+.catchRing {
+  position: absolute; z-index: 26; width: 56px; height: 56px;
+  border: 3.5px solid var(--ring-color, #f472b6); border-radius: 50%;
+  pointer-events: none;
+}
+.catchRing::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 74px; height: 4px; border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--ring-color, #f472b6), #fff, transparent);
+  transform: translate(-50%, -50%) rotate(-32deg);
+}
+.catchRing.char-lavender { --ring-color: #e879f9; }
+.catchRing.char-swordsman { --ring-color: #7dd3fc; }
+.catchRing.char-oneesan { --ring-color: #f59e0b; }
+.catchRing.char-gloomy { --ring-color: #8b5cf6; }
+.catchRing.char-sachiko { --ring-color: #f59e0b; border-color: #dc2626; }
+.catchRing.evilRing { --ring-color: #dc2626; border-color: #450a0a; box-shadow: 0 0 14px rgba(220,38,38,0.75); }
 
 .particle {
   position: absolute; z-index: 27;
@@ -882,7 +911,12 @@ body {
 }
 .finalScore { font-size: 46px; font-weight: 800; line-height: 1.12; color: var(--pink); }
 .finalScore small { font-size: 19px; color: var(--ink-soft); }
-.endComment { margin: 6px 0 11px; font-weight: 800; font-size: 16.5px; }
+.endComment { margin: 6px 0 4px; font-weight: 800; font-size: 16.5px; }
+.endQuip { margin: 0 0 11px; font-weight: 800; font-size: 14.5px; color: var(--ink-soft); }
+.endQuip:empty { display: none; }
+.shareBtn { margin-top: 10px; }
+.shareStatus { margin: 6px 0 0; min-height: 18px; font-size: 13px; font-weight: 800; color: #db2777; }
+.shareStatus:empty { min-height: 0; margin: 0; }
 .statRow { display: flex; gap: 10px; margin: 0 0 12px; }
 
 /* score registration */
@@ -963,6 +997,13 @@ body {
 }
 #skillName { color: var(--accent-deep); white-space: nowrap; }
 #skillDesc { color: var(--ink-soft); font-size: 12.5px; }
+#playTip {
+  margin: 5px auto 0; width: 100%; max-width: 500px; flex: 0 0 auto;
+  font-weight: 800; font-size: 12.5px; line-height: 1.4; text-align: center;
+  color: var(--ink-soft);
+  text-shadow: 0 1px 0 rgba(255,255,255,0.85);
+}
+#stage.evil #playTip { color: #fecaca; text-shadow: 0 1px 0 rgba(0,0,0,0.65); }
 /* お姉さんの筋肉キャッチ範囲（通常の判定幅0.8×キャラ幅の1.5倍=キャラ幅の1.2倍） */
 #catchRange {
   position: absolute; left: 50%; top: 1%;
