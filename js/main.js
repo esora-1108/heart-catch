@@ -391,8 +391,14 @@
       masterGain.gain.value = 0.5;
       masterGain.connect(audioCtx.destination);
     }
-    if (audioCtx.state === "suspended") audioCtx.resume();
+    if (audioCtx.state === "suspended") {
+      var resumed = audioCtx.resume();
+      if (resumed && typeof resumed.then === "function") {
+        resumed.then(syncBgm).catch(function () {});
+      }
+    }
    } catch (err) {}
+    syncBgm();
   }
   // 音を鳴らせる状態なら開始時刻を、そうでなければ null を返す
   function audioTime(delay) {
@@ -527,6 +533,217 @@
     tone(116.5, 0.55, "sine", 0.16, 0.05);
   }
 
+
+  /* BGM: 音声ファイルは使わず WebAudio で生成する（追加読み込みなしで軽い）。
+     通常は明るい楽しい曲、殺意フォーム選択中（キャラ選択・難易度・
+     プレイ中・リザルト）は地獄のような曲に切り替わる。
+     AudioContext は最初のタップ等の操作で作られる（ensureAudio）ため、
+     自動再生制限に引っかからず、操作前は無音。音量OFF・ポーズ中・
+     タブ非表示では止まり、戻ると再開する。先読みスケジューラは
+     90ms間隔で0.28秒先まで予約するだけなので、プレイ中の描画を塞がない。 */
+  var bgmGain = null, bgmHellIn = null, bgmNoiseBuf = null;
+  var bgmTimer = null, bgmMode = null, bgmStep = 0, bgmNextAt = 0;
+  var bgmNodes = []; // 鳴っている最中のノード（切替時に止めるため）
+  var BGM_LEVEL = 0.9;
+  function midiHz(midi) { return 440 * Math.pow(2, (midi - 69) / 12); }
+  /* 32ステップ（8分音符×4小節）ループ。melody はMIDI番号、0は休符。
+     fun: C-G-Am-F の明るい進行。hell: 減和音と三全音だらけの進行。 */
+  var BGM_TRACKS = {
+    fun: {
+      bpm: 132, roots: [48, 43, 45, 41],
+      chords: [[60, 64, 67], [59, 62, 67], [57, 60, 64], [57, 60, 65]],
+      melody: [76, 0, 79, 84, 81, 79, 76, 74,
+               74, 0, 79, 83, 81, 83, 86, 83,
+               84, 0, 81, 76, 81, 84, 86, 83,
+               81, 0, 77, 81, 79, 76, 74, 0]
+    },
+    hell: {
+      bpm: 84, roots: [38, 38, 39, 37],
+      chords: [[50, 53, 56], [50, 53, 56], [51, 54, 57], [49, 52, 55]],
+      melody: [62, 0, 0, 65, 0, 68, 0, 65,
+               62, 0, 0, 61, 0, 65, 0, 0,
+               63, 0, 0, 66, 0, 69, 0, 66,
+               61, 0, 0, 65, 0, 56, 0, 0]
+    }
+  };
+  function bgmEnsureNodes() {
+    if (bgmGain || !audioCtx) return;
+    bgmGain = audioCtx.createGain();
+    bgmGain.gain.value = 0;
+    bgmGain.connect(masterGain);
+    // 地獄側の入口: 歪み＋ローパスでドローン・パッド・旋律を潰す
+    var shaper = audioCtx.createWaveShaper();
+    var curve = new Float32Array(256);
+    for (var i = 0; i < 256; i++) {
+      var x = i / 127.5 - 1;
+      curve[i] = 19 * x / (1 + 18 * Math.abs(x));
+    }
+    shaper.curve = curve;
+    var low = audioCtx.createBiquadFilter();
+    low.type = "lowpass"; low.frequency.value = 1100; low.Q.value = 0.4;
+    bgmHellIn = audioCtx.createGain();
+    bgmHellIn.connect(shaper); shaper.connect(low); low.connect(bgmGain);
+    // ハット用ノイズは1回だけ作って使い回す
+    bgmNoiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+    var d = bgmNoiseBuf.getChannelData(0);
+    for (var j = 0; j < d.length; j++) d[j] = Math.random() * 2 - 1;
+  }
+  function bgmTrack(node) {
+    bgmNodes.push(node);
+    node.onended = function () {
+      var i = bgmNodes.indexOf(node);
+      if (i >= 0) bgmNodes.splice(i, 1);
+    };
+  }
+  // vol から無音へ減衰するゲインを作って dest に繋ぐ（BGM各音の共通部品。
+  // attack があれば立ち上がりも付ける）
+  function bgmEnvelope(dest, t, vol, dur, attack) {
+    var g = audioCtx.createGain();
+    if (attack) {
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    } else {
+      g.gain.setValueAtTime(vol, t);
+    }
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(dest || bgmGain);
+    return g;
+  }
+  // 追跡対象にして t に開始し、endAfter 秒後に止める
+  function bgmStart(node, t, endAfter) {
+    bgmTrack(node);
+    node.start(t); node.stop(t + endAfter);
+  }
+  // BGM用の1音。opts: type / vol / dest / attack / detune(セント)
+  function bgmNote(freq, t, dur, opts) {
+    opts = opts || {};
+    var o = audioCtx.createOscillator();
+    o.type = opts.type || "triangle";
+    o.frequency.setValueAtTime(freq, t);
+    if (opts.detune) o.detune.value = opts.detune;
+    o.connect(bgmEnvelope(opts.dest, t, opts.vol || 0.1, dur, opts.attack || 0.012));
+    bgmStart(o, t, dur + 0.05);
+  }
+  function bgmHat(t, vol) {
+    var src = audioCtx.createBufferSource();
+    src.buffer = bgmNoiseBuf;
+    var f = audioCtx.createBiquadFilter();
+    f.type = "highpass"; f.frequency.value = 6500;
+    src.connect(f); f.connect(bgmEnvelope(null, t, vol, 0.035));
+    bgmStart(src, t, 0.06);
+  }
+  // 心臓の鼓動／キック: ピッチが急降下する低音（予約時刻 t に鳴らす）
+  function bgmDrum(t, vol, hi, lo, dur) {
+    var o = audioCtx.createOscillator();
+    o.type = "sine";
+    o.frequency.setValueAtTime(hi, t);
+    o.frequency.exponentialRampToValueAtTime(lo, t + dur);
+    o.connect(bgmEnvelope(null, t, vol, dur));
+    bgmStart(o, t, dur + 0.05);
+  }
+  // 不協和な鐘（基音＋非整数倍の倍音を長く響かせる）
+  function bgmBell(midi, t, vol) {
+    bgmNote(midiHz(midi), t, 2.2, { type: "sine", vol: vol });
+    bgmNote(midiHz(midi) * 2.74, t, 1.4, { type: "sine", vol: vol * 0.35 });
+  }
+  function bgmStepDur(mode) { return 60 / BGM_TRACKS[mode].bpm / 2; }
+  function bgmScheduleStep(mode, step, t) {
+    var track = BGM_TRACKS[mode];
+    var bar = Math.floor(step / 8) % 4, s = step % 8;
+    var root = track.roots[bar], chord = track.chords[bar];
+    var note = track.melody[step];
+    if (mode === "fun") {
+      if (note) {
+        bgmNote(midiHz(note), t, 0.26, { type: "triangle", vol: 0.16 });
+        bgmNote(midiHz(note + 12), t, 0.18, { type: "sine", vol: 0.035 });
+      }
+      if (s % 2 === 0) { // ベース: ルートと5度を行き来する弾む動き
+        bgmNote(midiHz(root + (s === 2 || s === 6 ? 7 : s === 4 ? 12 : 0)),
+          t, 0.3, { type: "triangle", vol: 0.2 });
+      } else { // コードのアルペジオ＋ハット
+        bgmNote(midiHz(chord[(s - 1) / 2] + 12), t, 0.28, { type: "sine", vol: 0.045 });
+        bgmHat(t, 0.018);
+      }
+      if (s === 0 || s === 4) bgmDrum(t, 0.12, 150, 60, 0.12);
+    } else {
+      var barDur = bgmStepDur(mode) * 8;
+      if (s === 0) { // 小節頭: 三全音ドローン＋減和音パッド＋鐘＋鼓動
+        [-6, 6].forEach(function (detune) {
+          bgmNote(midiHz(root), t, barDur,
+            { type: "sawtooth", vol: 0.07, dest: bgmHellIn, attack: 0.4, detune: detune });
+          bgmNote(midiHz(root + 6), t, barDur,
+            { type: "sawtooth", vol: 0.05, dest: bgmHellIn, attack: 0.5, detune: -detune });
+        });
+        chord.forEach(function (midi, i) {
+          bgmNote(midiHz(midi), t, barDur,
+            { type: "triangle", vol: 0.035, dest: bgmHellIn, attack: 0.5,
+              detune: i % 2 ? 5 : -5 });
+        });
+        if (bar % 2 === 0 && note) bgmBell(note, t, 0.05);
+        bgmDrum(t, 0.28, 95, 38, 0.28);
+      }
+      if (s === 3) bgmDrum(t, 0.17, 85, 36, 0.22); // 鼓動の2打目
+      if (s === 4) bgmNote(midiHz(root), t, 0.5, { type: "sine", vol: 0.18 });
+      if (note && s !== 0) {
+        bgmNote(midiHz(note), t, 0.7,
+          { type: "sawtooth", vol: 0.075, dest: bgmHellIn, attack: 0.03 });
+      }
+    }
+  }
+  function bgmPump() {
+    if (!bgmMode || !audioCtx || audioCtx.state !== "running") return;
+    var now = audioCtx.currentTime;
+    // タブ復帰などで予約時刻が大きく過去になったら、溜まった分は捨てて今から
+    if (bgmNextAt < now - 0.1) bgmNextAt = now + 0.05;
+    while (bgmNextAt < now + 0.28) {
+      bgmScheduleStep(bgmMode, bgmStep, bgmNextAt);
+      bgmStep = (bgmStep + 1) % 32;
+      bgmNextAt += bgmStepDur(bgmMode);
+    }
+  }
+  // 今鳴らすべきBGM（null = 無音）。evil / state は後方で宣言されるが、
+  // 呼ばれるのは初期化後の操作時だけなので参照してよい。
+  function bgmWanted() {
+    if (!soundOn || !audioCtx || audioCtx.state !== "running") return null;
+    if (document.hidden || state === "paused") return null;
+    return evil ? "hell" : "fun";
+  }
+  function bgmFadeTo(level, at, dur) {
+    var g = bgmGain.gain, now = audioCtx.currentTime;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime(0, at);
+    if (level > 0) g.linearRampToValueAtTime(level, at + dur);
+  }
+  /* BGMの開始・切替・停止をここに集約する。ensureAudio（操作時）・
+     キャラ選択（殺意⇔通常）・状態遷移（ポーズ等）・音量ボタン・
+     タブ表示切替から呼ばれる。同じ曲が既に鳴っていれば何もしない。 */
+  function syncBgm() {
+    var want = bgmWanted();
+    if (want === bgmMode) {
+      if (want && !bgmTimer) bgmTimer = setInterval(bgmPump, 90);
+      return;
+    }
+    if (!audioCtx) { bgmMode = null; return; }
+    bgmEnsureNodes();
+    var now = audioCtx.currentTime;
+    // 前の曲は短くフェードして止め、新しい曲は頭から即入る
+    bgmFadeTo(want ? BGM_LEVEL : 0, now + 0.07, want === "hell" ? 0.9 : 0.35);
+    bgmNodes.slice().forEach(function (node) {
+      try { node.stop(now + 0.08); } catch (err) {}
+    });
+    bgmNodes = [];
+    bgmMode = want;
+    bgmStep = 0;
+    if (!want) {
+      if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
+      return;
+    }
+    bgmNextAt = now + 0.1;
+    if (!bgmTimer) bgmTimer = setInterval(bgmPump, 90);
+    bgmPump();
+  }
+
   /* キャラクターボイス（あらかじめ生成した滑らかな音声）。
      speechSynthesisの機械音声はやめて、assets/audio/ のmp3ファイルを再生する
      （64kbpsモノラル、メタデータ除去済み。ファイル規則は voices.js 参照）。
@@ -648,7 +865,7 @@
     soundOnIco.style.display = soundOn ? "" : "none";
     soundOffIco.style.display = soundOn ? "none" : "";
     if (soundOn) { ensureAudio(); tone(1046.5, 0.18, "sine", 0.18); }
-    else stopVoices();
+    else { stopVoices(); syncBgm(); }
   });
 
   /* ---------- characters ---------- */
@@ -980,6 +1197,7 @@
     var seq = ++selectSeq;
     if (stage.dataset.char !== id) stage.dataset.char = id;
     stage.classList.toggle("evil", evil);
+    syncBgm(); // 殺意フォームなら地獄、通常なら楽しい曲へ
     // 即時: プレビュー・選択状態だけを先に描画する（演出は後回し）
     updatePreviewImage(id);
     updateCharCards(id, onlyCard ? id : null);
@@ -1159,6 +1377,7 @@
   function setState(next) {
     state = next;
     stage.dataset.state = state;
+    syncBgm();
     invalidateMetrics();
     // 幅トランジション後の測り直しはリザルトだけ。プレイ中に500ms後の
     // 強制レイアウトを起こさない（プレイ中はCSS側で幅トランジション自体を切る）。
@@ -2806,6 +3025,7 @@
   onTap(pauseBtn, function (e) { e.stopPropagation(); setPaused(true); });
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) setPaused(true);
+    syncBgm();
   });
 
   /* ---------- input ---------- */
