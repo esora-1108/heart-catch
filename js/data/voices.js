@@ -13,12 +13,16 @@
      「痛ってぇ！」(pain) だけ全員共通の1ファイル。 */
   /* 接頭辞はキャラ定義（characters.js を先に読む）が正。キャラ追加時はここを触らない */
   var VOICE_PREFIXES = HC.CHAR_ORDER.map(function (id) { return HC.CHARACTERS[id].voicePrefix; });
-  var VOICE_DATA = { pain: "assets/audio/pain.mp3" };
+  /* 同名で差し替えた音声が端末キャッシュに残らないよう版を付ける。
+     音声を差し替えたらこの版と index.html のキャッシュバスターを上げる */
+  var VOICE_VERSION = "?v=20261230am";
+  function voiceUrl(key) { return "assets/audio/" + key + ".mp3" + VOICE_VERSION; }
+  var VOICE_DATA = { pain: voiceUrl("pain") };
   VOICE_PREFIXES.forEach(function (prefix) {
     VOICE_KINDS.forEach(function (kind) {
       if (kind === "pain") return;
       var key = prefix + "-" + kind;
-      VOICE_DATA[key] = "assets/audio/" + key + ".mp3";
+      VOICE_DATA[key] = voiceUrl(key);
     });
   });
 
