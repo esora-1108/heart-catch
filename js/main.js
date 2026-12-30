@@ -74,18 +74,21 @@
      pointerdown（触れた瞬間）で実行し後続 click は無視する。
      キーボード操作（Enter/Space）は click のみ来るのでそちらで拾う。 */
   function onTap(el, fn) {
-    var lastPointerAt = 0;
+    // pointerdown で実行したタップの後続 click は、遅れて届いても必ず1回だけ
+    // 無視する（時間で判定すると、長押しや遅延 click で殺意フォームが
+    // 勝手に戻るなど二重実行になる）。キーボードの click は detail が 0。
+    var suppressNextClick = false;
     el.addEventListener("pointerdown", function (e) {
       if (e.button !== undefined && e.button !== 0) return;
       // スタート等で状態が変わった後にステージのドラッグ開始へ
       // 伝わってキャラが跳ばないよう、ここで止める
       e.stopPropagation();
-      lastPointerAt = Date.now();
+      suppressNextClick = true;
       fn(e);
     });
     el.addEventListener("click", function (e) {
       e.stopPropagation();
-      if (Date.now() - lastPointerAt < 700) return;
+      if (e.detail > 0 && suppressNextClick) { suppressNextClick = false; return; }
       fn(e);
     });
   }
