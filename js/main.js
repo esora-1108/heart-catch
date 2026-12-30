@@ -971,8 +971,10 @@
     var toggling = id === selectedChar;
     if (toggling) evil = !evil;
     var seq = selectChar(id, !toggling, toggling);
-    if (toggling && evil) transformFx(seq);
-    else if (toggling) cancelTransformFx();
+    // 殺意になった時だけ変身演出。それ以外（通常へ戻る／別キャラへ
+    // 変える＝通常フォーム）では、残っているバナー・フラッシュを即消す。
+    if (evil) transformFx(seq);
+    else cancelTransformFx();
     afterPaint(ensureAudio);
     if (recordCharSelect(id, evil)) { revealHiddenChar(); return; }
     // 選択した瞬間にそのキャラの声でしゃべる（start音声）。
