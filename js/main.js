@@ -464,20 +464,27 @@
     if (p && typeof p.then === "function") p.then(function () { if (soundOn) fn(); }).catch(function () {});
     else fn();
   }
+  /* ノイズは1秒分を1回だけ作って使い回す（必殺技発動の瞬間に
+     バッファ生成＋数千サンプルの乱数埋めをやらない。BGMのハットと共用） */
+  var noiseBuf = null;
+  function sharedNoiseBuffer() {
+    if (!noiseBuf) {
+      noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+      var d = noiseBuf.getChannelData(0);
+      for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return noiseBuf;
+  }
   /* 必殺技用: キャッチ音(高音サインのピロッ)と混ざらないよう、
      ノイズ・打撃・低音中心の音色にする */
   function noiseHit(dur, vol, delay, filterType, freq, q) {
     var t = audioTime(delay);
     if (t === null) return;
-    var len = Math.max(1, Math.floor(audioCtx.sampleRate * dur));
-    var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-    var d = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    var src = audioCtx.createBufferSource(); src.buffer = buf;
+    var src = audioCtx.createBufferSource(); src.buffer = sharedNoiseBuffer();
     var f = audioCtx.createBiquadFilter();
     f.type = filterType || "bandpass"; f.frequency.value = freq || 1800; f.Q.value = q || 0.8;
     src.connect(f); f.connect(decayGain(vol, t, dur));
-    src.start(t); src.stop(t + dur + 0.02);
+    src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
   }
   /* 太鼓: ピッチが急降下する低音打撃 */
   function drumHit(vol, delay, hi, lo, dur) {
@@ -541,7 +548,7 @@
      自動再生制限に引っかからず、操作前は無音。音量OFF・ポーズ中・
      タブ非表示では止まり、戻ると再開する。先読みスケジューラは
      90ms間隔で0.28秒先まで予約するだけなので、プレイ中の描画を塞がない。 */
-  var bgmGain = null, bgmHellIn = null, bgmNoiseBuf = null;
+  var bgmGain = null, bgmHellIn = null;
   var bgmTimer = null, bgmMode = null, bgmStep = 0, bgmNextAt = 0;
   var bgmNodes = []; // 鳴っている最中のノード（切替時に止めるため）
   var BGM_LEVEL = 0.9;
@@ -583,10 +590,7 @@
     low.type = "lowpass"; low.frequency.value = 1100; low.Q.value = 0.4;
     bgmHellIn = audioCtx.createGain();
     bgmHellIn.connect(shaper); shaper.connect(low); low.connect(bgmGain);
-    // ハット用ノイズは1回だけ作って使い回す
-    bgmNoiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
-    var d = bgmNoiseBuf.getChannelData(0);
-    for (var j = 0; j < d.length; j++) d[j] = Math.random() * 2 - 1;
+    sharedNoiseBuffer(); // ハット用ノイズを先に用意しておく（共用バッファ）
   }
   function bgmTrack(node) {
     bgmNodes.push(node);
@@ -626,7 +630,7 @@
   }
   function bgmHat(t, vol) {
     var src = audioCtx.createBufferSource();
-    src.buffer = bgmNoiseBuf;
+    src.buffer = sharedNoiseBuffer();
     var f = audioCtx.createBiquadFilter();
     f.type = "highpass"; f.frequency.value = 6500;
     src.connect(f); f.connect(bgmEnvelope(null, t, vol, 0.035));
@@ -2259,25 +2263,32 @@
   /* ---------- fever time ---------- */
   // duration指定時（鳳凰乱舞の10秒フィーバー）はクールダウン中でも発動し、
   // すでにフィーバー中なら残り時間を短くしない
-  function startFever(duration) {
+  /* light 指定時（鳳凰乱舞から）は判定だけ先に切り替え、見た目
+     （.fever クラス・粒子・音・振動・HUD）は呼び出し側が次の
+     フレームで feverFx() を呼んで出す。必殺技の効果・共通演出と
+     同じフレームに重ねないため。 */
+  function startFever(duration, light) {
     // duration指定時は必殺技側のバナー／セリフを優先し、フィーバー側の表示は出さない
     feverLeft = duration ? Math.max(fever ? feverLeft : 0, duration) : FEVER_TIME;
     feverElapsed = duration ? Math.min(feverElapsed, Math.max(0, FEVER_MAX - duration)) : 0;
     fever = true;
     feverCooldown = 0;
     confettiTimer = 0;
-    stage.classList.add("fever");
     // 画面に残っているいたずら雲はハートに変身（フィーバー中は減点なし）
-    turnCloudsIntoHearts(function (it) { burst(it.x, it.y, 7); });
+    turnCloudsIntoHearts(function (it) { burst(it.x, it.y, 6); });
     if (!duration) {
       feverBannerCtl.show("フィーバータイム！", 1550);
       say(line("fever"), 2500, null, "fever");
     }
-    sndFever();
-    burst(girlX, girlFxY(0.7), 16);
-    [0.22, 0.78].forEach(function (fx) { burst(stageW() * fx, stageH() * 0.3, 9); });
-    vibrate([40, 40, 90]);
     lastHud.mult = -1; // 倍率表示を更新
+    if (!light) feverFx();
+  }
+  function feverFx() {
+    stage.classList.add("fever");
+    sndFever();
+    burst(girlX, girlFxY(0.7), 14);
+    [0.22, 0.78].forEach(function (fx) { burst(stageW() * fx, stageH() * 0.3, 7); });
+    vibrate([40, 40, 90]);
     updateHud();
   }
   function extendFever() {
@@ -2309,15 +2320,18 @@
     lastHud.mult = -1;
     updateHud();
   }
-  /* コンボ到達時のフィーバー判定。発動したら true */
-  function checkFeverTrigger() {
-    if (combo < 10 || combo % 10 !== 0) return false;
+  /* コンボ到達時のフィーバー判定。発動したら true。
+     milestoneCombo 指定時はそのコンボ数で判定する（一括回収で
+     節目を通過してしまった場合に、回収後にまとめて判定するため）。 */
+  function checkFeverTrigger(milestoneCombo) {
+    var c = milestoneCombo === undefined ? combo : milestoneCombo;
+    if (c < 10 || c % 10 !== 0) return false;
     if (!fever) {
       if (feverCooldown > 0) return false; // クールダウン中は発動しない
       startFever();
       return true;
     }
-    if (combo > 10) extendFever();
+    if (c > 10) extendFever();
     return false;
   }
   var CONFETTI_COLORS = ["#f472b6", "#fbbf24", "#a78bfa", "#38bdf8", "#fde047", "#fff"];
@@ -2451,12 +2465,14 @@
     it.size = 46;
   }
   /* 画面上の雲を全部ハートに変える。onTurn(it) でキャラ別の演出を足し、
-     変えた個数を返す（フィーバー発動・一閃・鳳凰乱舞で共用）。 */
-  function turnCloudsIntoHearts(onTurn) {
+     変えた個数を返す（フィーバー発動・一閃・鳳凰乱舞で共用）。
+     演出は先頭 fxCap 個まで（雲が多い時に斬撃・粒子の同時生成で
+     発動の瞬間が止まらないよう。変換自体は全部やる）。 */
+  function turnCloudsIntoHearts(onTurn, fxCap) {
     var turned = 0;
     items.forEach(function (it) {
       if (it.type !== "cloud") return;
-      if (onTurn) onTurn(it);
+      if (onTurn && turned < (fxCap === undefined ? 4 : fxCap)) onTurn(it);
       turnIntoHeart(it);
       turned++;
     });
@@ -2495,20 +2511,31 @@
      対象を画面から消してコンボ・得点・アイテム効果に変える。
      良いものの得点倍率は goodMult（キャラ倍率など）、雲は20点。
      戻り値 { total, gotPower }。スコア加算と表示は呼び出し側。 */
-  function collectMany(targets, goodMult) {
-    var total = 0, gotPower = false;
+  /* deferFever 指定時はフィーバー判定を呼び出し側に任せる
+     （戻り値 feverCombo を次のフレームで checkFeverTrigger に渡す）。
+     回収の途中でフィーバー演出が割り込むと、そのフレームだけ重くなるため。
+     粒子は先頭数個だけ（全部に出しても上限で間引かれて見えない）。 */
+  function collectMany(targets, goodMult, deferFever) {
+    var total = 0, gotPower = false, feverCombo = 0, fxDone = 0;
+    // 節目を越えたら残りの回収分にもフィーバー倍率を先に乗せる
+    // （判定自体を後へ回しても得点が従来と変わらないように）
+    var feverBoost = 1;
     targets.forEach(function (it) {
       if (it.dead) return; // 既に消えていたら飛ばす（detachItem が dead を立てる）
       var info = TYPES[it.type];
-      burst(it.x, it.y, targets.length > 6 ? 5 : 9, EVIL_PARTICLE_COLORS);
+      if (fxDone < 6) { burst(it.x, it.y, targets.length > 6 ? 4 : 7, EVIL_PARTICLE_COLORS); fxDone++; }
       detachItem(it);
       registerCatch();
       if (info.power) { applyPower(it.type); gotPower = true; }
-      else if (info.good) total += Math.round(info.pts * goodMult * scoreMult());
-      else total += Math.round(20 * scoreMult()); // 雲も得点に変える
-      checkFeverTrigger();
+      else if (info.good) total += Math.round(info.pts * goodMult * scoreMult() * feverBoost);
+      else total += Math.round(20 * scoreMult() * feverBoost); // 雲も得点に変える
+      if (combo >= 10 && combo % 10 === 0) {
+        feverCombo = combo;
+        if (!fever && feverCooldown <= 0) feverBoost = 2;
+      }
     });
-    return { total: total, gotPower: gotPower };
+    if (feverCombo && !deferFever) checkFeverTrigger(feverCombo);
+    return { total: total, gotPower: gotPower, feverCombo: feverCombo };
   }
   /* 滅殺ハート（殺意ラベンダー）: ハートを取ると爆発し、周囲のものを
      巻き込んで得点・効果にする。巻き込んだハートで連鎖爆発はしない。 */
@@ -2685,7 +2712,10 @@
 
   /* ---------- 必殺技 ---------- */
   function startShower(count) { showerLeft = showerTotal = count; showerTimer = 0; }
-  /* キャラ別必殺技の効果（共通演出は activateSpecial 側） */
+  /* キャラ別必殺技の効果（共通演出は activateSpecial 側）。
+     本体は判定・状態変更だけを行い、重い演出は「次のフレームで
+     やること」のリストとして返す。発動の瞬間に全部を同じフレームで
+     やると一瞬止まるため、activateSpecial が1フレームずつ分散する。 */
   var SPECIAL_ACTIONS = {
     // ラベンダー「ハートシャワー」: 良いものが12個降ってくる
     lavender: function () { startShower(12); },
@@ -2693,76 +2723,118 @@
     swordsman: function () {
       var slashed = turnCloudsIntoHearts(function (it) {
         slashFx(it.x, it.y, evil);
-        burst(it.x, it.y, 10, particleColors());
-      });
-      slashFx(girlX, stageH() * 0.45, evil);
-      sndIaido();
-      floatTextCenter(0.42,
-        slashed > 0 ? "一閃・雲斬り！ 雲" + slashed + "個がハートに！" : "一閃・雲斬り！（雲なし）", "slash");
+        burst(it.x, it.y, 6, particleColors());
+      }, 5);
+      return [function () {
+        slashFx(girlX, stageH() * 0.45, evil);
+        sndIaido();
+        floatTextCenter(0.42,
+          slashed > 0 ? "一閃・雲斬り！ 雲" + slashed + "個がハートに！" : "一閃・雲斬り！（雲なし）", "slash");
+      }];
     },
     // お姉さん「超筋肉キャッチ」: 6秒間範囲拡大＋雲も叩き落として得点
     oneesan: function () {
       megaLeft = 6;
-      muscleWaveFx(girlX, girlFxY(0.55));
-      shakeStage(8);
+      return [function () {
+        muscleWaveFx(girlX, girlFxY(0.55));
+        shakeStage(8);
+      }];
     },
     // 陰湿男子「怨念回収」: 画面のものを全部回収（雲も得点、アイテム効果も得る）
     gloomy: function () {
       suppressSpecialGain = true; // 回収分ではゲージを再充填しない
-      var got = collectMany(items.slice(), charDef().scoreMult || 1);
+      var got = collectMany(items.slice(), charDef().scoreMult || 1, true);
       suppressSpecialGain = false;
       score += got.total;
-      floatTextCenter(0.42,
-        "怨念回収！" + (got.total > 0 ? " +" + got.total : "") + (got.gotPower ? " アイテムも！" : ""), "evil");
-      sndGrudge();
+      return [function () {
+        floatTextCenter(0.42,
+          "怨念回収！" + (got.total > 0 ? " +" + got.total : "") + (got.gotPower ? " アイテムも！" : ""), "evil");
+        sndGrudge();
+        // フィーバー判定は回収と別フレームで（演出が割り込まないように）
+        if (got.feverCombo) checkFeverTrigger(got.feverCombo);
+        updateHud();
+      }];
     },
     // ラスボス幸子「鳳凰乱舞」: 雲を全部ハート化＋30個シャワー＋10秒フィーバー
     sachiko: function () {
       var turned = turnCloudsIntoHearts(function (it) {
-        burst(it.x, it.y, 8, SACHIKO_COLORS);
+        burst(it.x, it.y, 6, SACHIKO_COLORS);
       });
       startShower(30);
-      startFever(10);
-      sachikoFlash();
-      sachikoRings(girlX, girlFxY(0.6), 4, 4.2);
-      burst(girlX, girlFxY(0.7), 40, SACHIKO_COLORS,
-        { sizeSpread: 16, distBase: 70, distSpread: 160, lift: 70, durBase: 800, durSpread: 450 });
-      [0.15, 0.85].forEach(function (fx) {
-        burst(stageW() * fx, stageH() * 0.3, 16, SACHIKO_COLORS);
-      });
-      spawnConfettiN(12);
-      shakeStage(9);
-      floatTextCenter(0.42,
-        charDef().specialName + "！" + (turned > 0 ? " 雲" + turned + "個がハートに！" : "") + " 10秒フィーバー！", "big");
+      startFever(10, true); // 見た目は下の演出ステップで出す
+      return [
+        function () {
+          feverFx();
+          floatTextCenter(0.42,
+            charDef().specialName + "！" + (turned > 0 ? " 雲" + turned + "個がハートに！" : "") + " 10秒フィーバー！", "big");
+        },
+        function () {
+          sachikoFlash();
+          sachikoRings(girlX, girlFxY(0.6), 3, 4.2);
+          shakeStage(9);
+        },
+        function () {
+          burst(girlX, girlFxY(0.7), 24, SACHIKO_COLORS,
+            { sizeSpread: 16, distBase: 70, distSpread: 160, lift: 70, durBase: 800, durSpread: 450 });
+          [0.15, 0.85].forEach(function (fx) {
+            burst(stageW() * fx, stageH() * 0.3, 8, SACHIKO_COLORS);
+          });
+          spawnConfettiN(8);
+        }
+      ];
     }
   };
+  /* キューに入れた処理を1フレームに1つずつ実行する（実行中に
+     キューへ追加された分も続けて処理する）。ポーズ中は待ち、
+     ゲームが終わっていたら残りは捨てる。 */
+  function stageFrames(queue) {
+    var i = 0;
+    function next() {
+      if (i >= queue.length) return;
+      if (state === "paused") { requestAnimationFrame(next); return; }
+      if (state !== "playing") return;
+      queue[i++]();
+      if (i < queue.length) requestAnimationFrame(next);
+    }
+    requestAnimationFrame(next);
+  }
   function activateSpecial() {
     if (state !== "playing" || specialGauge < SPECIAL_MAX) return;
     specialGauge = 0;
-    var def = charDef();
+    var def = charDef(), charId = selectedChar, evilNow = evil;
     ensureAudio();
+    // 即時の反応はバナー・跳ねだけ（ゲージ表示のリセットは効果本体の
+    // updateHud で。指が触れている間にボタンを disabled にしない）。
+    // 効果→声・共通演出→キャラ別演出を次のフレームから1つずつ出し、
+    // 発動の瞬間にDOM生成・音声再生・全画面演出が重なって止まるのを避ける。
     feverBannerCtl.show("必殺技：" + def.specialName + "！", 1550);
-    say(evil ? "ぐあああああっ！！" : def.specialLine, 2400, null, specialVoiceKind(false));
-    sndSpecialActivate();
     bounceGirl("catchBounce");
-    if (selectedChar === HIDDEN_CHAR_ID) {
-      sachikoRings(girlX, girlFxY(0.6), 3, 3.6);
-      burst(girlX, girlFxY(0.7), 36, SACHIKO_COLORS,
-        { sizeSpread: 15, distBase: 60, distSpread: 140, lift: 60, durBase: 750, durSpread: 420 });
-    } else {
-      burst(girlX, girlFxY(0.7), 22, particleColors());
-    }
-    vibrate([50, 40, 90]);
-    var action = SPECIAL_ACTIONS[selectedChar];
-    if (action) action();
-    updateHud();
+    var queue = [
+      function () { // 効果本体。返ってきた演出はキューの後ろへ
+        var action = SPECIAL_ACTIONS[charId];
+        var decor = action ? action() : null;
+        if (decor) decor.forEach(function (fn) { queue.push(fn); });
+        updateHud();
+      },
+      function () { // 声・発動音・共通粒子
+        say(evilNow ? "ぐあああああっ！！" : def.specialLine, 2400, null,
+          (evilNow ? "evil-special" : "special"));
+        sndSpecialActivate();
+        if (charId === HIDDEN_CHAR_ID) {
+          sachikoRings(girlX, girlFxY(0.6), 2, 3.6);
+          burst(girlX, girlFxY(0.7), 24, SACHIKO_COLORS,
+            { sizeSpread: 15, distBase: 60, distSpread: 140, lift: 60, durBase: 750, durSpread: 420 });
+        } else {
+          burst(girlX, girlFxY(0.7), 18, particleColors());
+        }
+        vibrate([50, 40, 90]);
+      }
+    ];
+    stageFrames(queue);
   }
-  specialBtn.addEventListener("click", function (e) {
-    e.stopPropagation();
-    activateSpecial();
-  });
-  // ドラッグ開始と競合しないよう、ボタン上のポインターはステージへ伝えない
-  specialBtn.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
+  // 指を離す click ではなく触れた瞬間（pointerdown）で発動する。
+  // ドラッグ開始と競合しないようステージへは伝えない（onTap が止める）。
+  onTap(specialBtn, activateSpecial);
 
   /* ---------- flow ---------- */
   // アイテム効果・フィーバーを初期状態に戻す（muscleTimer は次の波動まで）
