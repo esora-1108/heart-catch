@@ -1290,6 +1290,45 @@ body {
   box-shadow: 0 0 0 2.5px rgba(220, 38, 38, 0.75), 0 0 34px rgba(220, 38, 38, 0.65), 0 16px 36px rgba(0, 0, 0, 0.5);
 }
 #stage.evil #previewAura { opacity: 1; animation: auraFlicker 0.55s ease-in-out 0.35s infinite alternate; }
+/* 殺意フォーム時はキャラの背後に「殺意の波動」を特大で出す。
+   キャラ絵（#previewInner）より前に置くので絵の後ろに回るが、
+   左右にはみ出す分と白フチ＋赤い発光でしっかり読める。
+   切替を遅く感じさせないよう transition は付けず即時表示し、
+   アニメーションは transform のみ（再描画を避ける）。 */
+#previewEvilText {
+  position: absolute; left: 50%; top: 27%;
+  transform: translate(-50%, -50%) rotate(-6deg);
+  pointer-events: none; opacity: 0;
+  white-space: nowrap; text-align: center; line-height: 1;
+  font-size: clamp(62px, 17.5vw, 98px); font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #ff1e1e;
+  text-shadow:
+    3px 0 0 #fff, -3px 0 0 #fff, 0 3px 0 #fff, 0 -3px 0 #fff,
+    3px 3px 0 #fff, -3px 3px 0 #fff, 3px -3px 0 #fff, -3px -3px 0 #fff,
+    0 7px 0 #450a0a,
+    0 0 26px rgba(255, 30, 30, 0.95), 0 0 60px rgba(220, 38, 38, 0.8);
+  will-change: transform;
+}
+/* 文字の背後の黒赤い帯（斜めに切れたマンガ風の背景） */
+#previewEvilText::before {
+  content: "";
+  position: absolute; z-index: -1;
+  left: -10%; right: -10%; top: 6%; bottom: 0;
+  transform: skewX(-14deg);
+  background: linear-gradient(90deg,
+    rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.6) 16%,
+    rgba(127, 29, 29, 0.72) 50%,
+    rgba(0, 0, 0, 0.6) 84%, rgba(0, 0, 0, 0));
+}
+#stage.evil #previewEvilText {
+  opacity: 1;
+  animation: evilTextPulse 0.55s ease-in-out infinite alternate;
+}
+@keyframes evilTextPulse {
+  from { transform: translate(-50%, -50%) rotate(-6deg) scale(1); }
+  to { transform: translate(-50%, -52%) rotate(-4deg) scale(1.07); }
+}
 #previewInner { position: absolute; inset: 6px 4px 0; transform-origin: 50% 100%; will-change: transform, opacity; }
 /* 通常／殺意の2枚重ね。切替は visibility の入れ替えだけで即時。
    影は両フォーム同一（切替時のフィルタ再計算をなくす。赤みはオーラ側）。 */
@@ -1483,7 +1522,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .titleLogo, .titleCharImg, .tapStartBtn { animation: none !important; }
   .cloud, .twinkle, #girl img, .dragHint .arrows, .charCard.pop img,
-  .previewImgLayer, #previewInner.pop, #previewAura,
+  .previewImgLayer, #previewInner.pop, #previewAura, #previewEvilText,
   .resultSpark, #resultDragHint, #gloomCloud, #gloomCloud .rain,
   .item.powerItem svg, #girl.shieldOn #effectRing, #girl.magnetOn #effectRing,
   #stage.fever, #stage.fever #feverGlow, #feverBanner.show, #feverPill.ending,
