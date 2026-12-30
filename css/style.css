@@ -1710,11 +1710,15 @@ body {
 #specialBtnPct { font-size: 12px; opacity: 0.95; }
 #specialBtn.ready #specialBtnPct { font-size: 15px; letter-spacing: 0.06em; }
 #specialBtn:disabled { cursor: default; filter: saturate(0.75); }
-#specialBtn.ready { animation: specialReady 0.55s ease-in-out infinite alternate; border-color: #fde047; }
+#specialBtn.ready {
+  animation: specialReady 0.55s ease-in-out infinite alternate; border-color: #fde047;
+  /* 発光は静的な影で（box-shadow のアニメーションは毎フレーム再描画になる） */
+  box-shadow: 0 0 0 5px rgba(253,224,71,0.55), 0 8px 26px rgba(244,114,182,0.55);
+}
 #specialBtn:active:not(:disabled) { transform: scale(0.93); }
 @keyframes specialReady {
-  from { transform: scale(1); box-shadow: 0 0 0 0 rgba(253,224,71,0.75), 0 8px 22px rgba(76,29,149,0.35); }
-  to { transform: scale(1.08); box-shadow: 0 0 0 12px rgba(253,224,71,0), 0 8px 26px rgba(244,114,182,0.55); }
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
 }
 #stage.evil #specialGaugeFill { background: linear-gradient(180deg, #f87171, #7f1d1d); }
 @media (prefers-reduced-motion: reduce) { #specialBtn.ready { animation: none; } }
@@ -1809,3 +1813,34 @@ body {
 #stage[data-char="sachiko"].evil { --sachiko-glow: 0 0 20px rgba(220, 38, 38, 0.95); }
 #stage[data-char="sachiko"].fever { --sachiko-glow: 0 0 20px rgba(245, 158, 11, 0.95); }
 #stage[data-char="sachiko"] #girl img { filter: drop-shadow(var(--sachiko-glow)); }
+
+/* ---------- プレイ中の軽量化 ----------
+   動き続ける要素の filter: drop-shadow は毎フレーム再描画になりやすいので、
+   プレイ中だけ外して足元の楕円影に置き換える（フィーバー／殺意の発光は
+   オーラ・画面端グロー側で表現。リザルト・選択画面の影はそのまま）。 */
+.particle, .floatText { left: 0; top: 0; }
+#stage[data-state="playing"] #girl { transition: none; }
+#stage[data-state="playing"] #girl img { filter: none !important; }
+#stage[data-state="playing"] #girl::after {
+  content: ""; position: absolute; z-index: 0;
+  left: 50%; bottom: -8px; width: 72%; height: 26px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(85, 60, 160, 0.38), rgba(85, 60, 160, 0) 68%);
+  pointer-events: none;
+}
+#stage.evil[data-state="playing"] #girl::after {
+  background: radial-gradient(ellipse at center, rgba(220, 38, 38, 0.45), rgba(220, 38, 38, 0) 68%);
+}
+/* アイテムの発光フィルタもプレイ中は外す（拡大縮小のパルスは残す） */
+#stage[data-state="playing"] .item.powerItem svg,
+#stage[data-state="playing"] .item.returningItem svg { filter: none; }
+/* 背景の星はプレイ中は止める（雲の流れは transform のみなので残す） */
+#stage[data-state="playing"] .twinkle { animation-play-state: paused; }
+/* 透明度だけ動くリング／オーラ／グローはレイヤー化して再描画を避ける */
+#effectRing, #evilAura, #feverGlow { will-change: opacity; }
+/* リザルト専用レイヤー（厚み・光沢・キラキラ）はリザルト以外では描画しない。
+   透明でもアニメーションとマスク描画が走り続けるため。 */
+#stage:not([data-state="ended"]) .girlDepth,
+#stage:not([data-state="ended"]) #girlShine,
+#stage:not([data-state="ended"]) #girlSparkles { display: none; }
