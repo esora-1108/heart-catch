@@ -191,7 +191,7 @@
     ["normal", "evil", "chibi", "evilChibi"].forEach(function (kind) {
       def[kind] = "assets/images/" + id + "-" + kind.replace("evilChibi", "evil-chibi") + ".webp" +
         // 幸子は差し替え前の絵がキャッシュされている端末向けに新版を確実に読ませる
-        (def.hidden ? "?v=20261230ai" : "");
+        (def.hidden ? "?v=20261230aj" : "");
     });
     if (def.resultPoses) {
       def.guts = "assets/images/" + id + "-guts.webp";
