@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          mv -f assets/audio/assets/audio/voice_sachiko_start.mp3 assets/audio/assets/audio/voice_sachiko_tap.mp3 assets/audio/
+          mv -f assets/audio/assets/audio/sachiko-special.mp3 assets/audio/assets/audio/sachiko-start.mp3 assets/audio/
           rm -rf assets/audio/assets
           rm .github/workflows/fix-sachiko-voice2.yml
           git config user.name "github-actions[bot]"
