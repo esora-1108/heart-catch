@@ -190,8 +190,8 @@
     var def = CHARACTERS[id];
     ["normal", "evil", "chibi", "evilChibi"].forEach(function (kind) {
       def[kind] = "assets/images/" + id + "-" + kind.replace("evilChibi", "evil-chibi") + ".webp" +
-        // 幸子は白背景版がキャッシュされている端末向けに透過版を確実に読ませる
-        (def.hidden ? "?v=20261230h" : "");
+        // 幸子は差し替え前の絵がキャッシュされている端末向けに新版を確実に読ませる
+        (def.hidden ? "?v=20261230x" : "");
     });
     if (def.resultPoses) {
       def.guts = "assets/images/" + id + "-guts.webp";
