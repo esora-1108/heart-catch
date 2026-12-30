@@ -390,8 +390,11 @@
       masterGain = audioCtx.createGain();
       masterGain.gain.value = 0.5;
       masterGain.connect(audioCtx.destination);
+      // iOSで割り込み（着信・他アプリの音等）から戻った時にBGMを再開する。
+      // これが無いと、止まったまま次のタップまで無音になる。
+      audioCtx.onstatechange = syncBgm;
     }
-    if (audioCtx.state === "suspended") {
+    if (audioCtx.state !== "running") {
       var resumed = audioCtx.resume();
       if (resumed && typeof resumed.then === "function") {
         resumed.then(syncBgm).catch(function () {});
@@ -547,11 +550,14 @@
      AudioContext は最初のタップ等の操作で作られる（ensureAudio）ため、
      自動再生制限に引っかからず、操作前は無音。音量OFF・ポーズ中・
      タブ非表示では止まり、戻ると再開する。先読みスケジューラは
-     90ms間隔で0.28秒先まで予約するだけなので、プレイ中の描画を塞がない。 */
+     1秒先まで予約する（短いと、プレイ中の描画が一瞬詰まっただけで
+     予約が枯れて音が途切れ、遅れた音が団子になってスクラッチ状に聞こえる）。
+     予約の補充はフレーム毎の軽い確認＋250ms間隔の保険タイマーで行う。 */
   var bgmGain = null, bgmHellIn = null;
   var bgmTimer = null, bgmMode = null, bgmStep = 0, bgmNextAt = 0;
   var bgmNodes = []; // 鳴っている最中のノード（切替時に止めるため）
-  var BGM_LEVEL = 0.9;
+  var BGM_LEVEL = 0.62; // 声・効果音と重なって割れない（スクラッチ状の歪み防止）よう控えめに
+  var BGM_LOOKAHEAD = 1.0; // 先読み予約の長さ（秒）。短いと描画の詰まりで音が途切れる
   function midiHz(midi) { return 440 * Math.pow(2, (midi - 69) / 12); }
   /* 32ステップ（8分音符×4小節）ループ。melody はMIDI番号、0は休符。
      fun: C-G-Am-F の明るい進行。hell: 減和音と三全音だらけの進行。 */
@@ -657,10 +663,7 @@
     var root = track.roots[bar], chord = track.chords[bar];
     var note = track.melody[step];
     if (mode === "fun") {
-      if (note) {
-        bgmNote(midiHz(note), t, 0.26, { type: "triangle", vol: 0.16 });
-        bgmNote(midiHz(note + 12), t, 0.18, { type: "sine", vol: 0.035 });
-      }
+      if (note) bgmNote(midiHz(note), t, 0.26, { type: "triangle", vol: 0.17 });
       if (s % 2 === 0) { // ベース: ルートと5度を行き来する弾む動き
         bgmNote(midiHz(root + (s === 2 || s === 6 ? 7 : s === 4 ? 12 : 0)),
           t, 0.3, { type: "triangle", vol: 0.2 });
@@ -697,35 +700,51 @@
   function bgmPump() {
     if (!bgmMode || !audioCtx || audioCtx.state !== "running") return;
     var now = audioCtx.currentTime;
-    // タブ復帰などで予約時刻が大きく過去になったら、溜まった分は捨てて今から
-    if (bgmNextAt < now - 0.1) bgmNextAt = now + 0.05;
-    while (bgmNextAt < now + 0.28) {
+    var stepDur = bgmStepDur(bgmMode);
+    // 描画の詰まり等で予約時刻が過去になった分は、鳴らさずに飛ばす。
+    // 過去時刻で start() すると遅れた音が全部同時に鳴って
+    // スクラッチのように聞こえるため（拍の位相は保つ）。
+    if (bgmNextAt < now + 0.03) {
+      var missed = Math.ceil((now + 0.03 - bgmNextAt) / stepDur);
+      bgmStep = (bgmStep + missed) % 32;
+      bgmNextAt += missed * stepDur;
+    }
+    while (bgmNextAt < now + BGM_LOOKAHEAD) {
       bgmScheduleStep(bgmMode, bgmStep, bgmNextAt);
       bgmStep = (bgmStep + 1) % 32;
-      bgmNextAt += bgmStepDur(bgmMode);
+      bgmNextAt += stepDur;
     }
   }
   // 今鳴らすべきBGM（null = 無音）。evil / state は後方で宣言されるが、
   // 呼ばれるのは初期化後の操作時だけなので参照してよい。
   function bgmWanted() {
-    if (!soundOn || !audioCtx || audioCtx.state !== "running") return null;
+    // AudioContext が suspended / interrupted（iOSの割り込み）でも曲は
+    // 「鳴らすべきもの」として保持する。ここで null にすると syncBgm が
+    // タイマーごと止めてしまい、復帰しても再開しなくなる。
+    // 実際に音が出るのは running の間だけ（bgmPump が判定する）。
+    if (!soundOn || !audioCtx) return null;
     if (document.hidden || state === "paused") return null;
     return evil ? "hell" : "fun";
   }
   function bgmFadeTo(level, at, dur) {
     var g = bgmGain.gain, now = audioCtx.currentTime;
-    g.cancelScheduledValues(now);
-    g.setValueAtTime(g.value, now);
+    // ランプ途中の現在値を保持してから切り替える（g.value は自動化の
+    // 現在値を返さない環境があり、音量が跳んでブツッと聞こえる）。
+    if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(now);
+    else { g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); }
     g.linearRampToValueAtTime(0, at);
     if (level > 0) g.linearRampToValueAtTime(level, at + dur);
   }
   /* BGMの開始・切替・停止をここに集約する。ensureAudio（操作時）・
      キャラ選択（殺意⇔通常）・状態遷移（ポーズ等）・音量ボタン・
      タブ表示切替から呼ばれる。同じ曲が既に鳴っていれば何もしない。 */
+  function bgmEnsureTimer() {
+    if (!bgmTimer) bgmTimer = setInterval(bgmPump, 250);
+  }
   function syncBgm() {
     var want = bgmWanted();
     if (want === bgmMode) {
-      if (want && !bgmTimer) bgmTimer = setInterval(bgmPump, 90);
+      if (want) bgmEnsureTimer();
       return;
     }
     if (!audioCtx) { bgmMode = null; return; }
@@ -733,10 +752,15 @@
     var now = audioCtx.currentTime;
     // 前の曲は短くフェードして止め、新しい曲は頭から即入る
     bgmFadeTo(want ? BGM_LEVEL : 0, now + 0.07, want === "hell" ? 0.9 : 0.35);
-    bgmNodes.slice().forEach(function (node) {
-      try { node.stop(now + 0.08); } catch (err) {}
-    });
+    var oldNodes = bgmNodes;
     bgmNodes = [];
+    oldNodes.forEach(function (node) {
+      try { node.stop(now + 0.1); } catch (err) {}
+    });
+    // フェード後に切り離す（先読みで予約済みの音が残って鳴らないように）
+    if (oldNodes.length) setTimeout(function () {
+      oldNodes.forEach(function (node) { try { node.disconnect(); } catch (err) {} });
+    }, 300);
     bgmMode = want;
     bgmStep = 0;
     if (!want) {
@@ -744,7 +768,7 @@
       return;
     }
     bgmNextAt = now + 0.1;
-    if (!bgmTimer) bgmTimer = setInterval(bgmPump, 90);
+    bgmEnsureTimer();
     bgmPump();
   }
 
@@ -1858,14 +1882,14 @@
      （変身演出は少し大きく遠くまで）。 */
   /* 粒子・フロート文字・紙吹雪は使い回す（生成/破棄の繰り返しと
      同時アニメーション数がカクつきの元）。上限を超えたら間引く。 */
-  var particlePool = [], activeParticles = 0, PARTICLE_CAP = 36;
+  var particlePool = [], activeParticles = 0, PARTICLE_CAP = 24;
   function burst(x, y, n, colors, opts) {
     if (reducedMotion) n = Math.min(n, 8);
     // 殺意幸子は吸い寄せで同時キャッチが連発する。粒子が溜まっている間は
     // 1回分を間引いて、同時アニメーション数を抑える（派手さは密度で残る）。
-    // 上限は36（軽量モード16）: clip-path付き粒子の同時アニメーションが
-    // iOS Safari の合成負荷の中心になるため、以前の64から半減させた。
-    var cap = liteMode ? 16 : PARTICLE_CAP;
+    // 上限は24（軽量モード10）: clip-path付き粒子の同時アニメーションが
+    // iOS Safari の合成負荷の中心になるため抑える。
+    var cap = liteMode ? 10 : PARTICLE_CAP;
     if (activeParticles > cap * 0.55) n = Math.ceil(n / 2);
     if (activeParticles > cap * 0.8) n = Math.ceil(n / 2);
     n = Math.min(n, Math.max(0, cap - activeParticles));
@@ -1906,7 +1930,7 @@
   function floatText(x, y, text, cls) {
     // 同時キャッチで得点文字が重なりすぎる時は間引く（影付き文字は描画が重い）。
     // 大きな告知（big/evil/fever）は優先して出す。
-    if (activeFloats >= (liteMode ? 3 : 5) && cls !== "big" && cls !== "evil") return;
+    if (activeFloats >= (liteMode ? 2 : 4) && cls !== "big" && cls !== "evil") return;
     x = px(x); y = px(y);
     activeFloats++;
     var el = floatPool.pop() || makeEl("div");
@@ -2337,8 +2361,8 @@
   var CONFETTI_COLORS = ["#f472b6", "#fbbf24", "#a78bfa", "#38bdf8", "#fde047", "#fff"];
   var confettiPool = [], activeConfetti = 0;
   function spawnConfetti() {
-    // フィーバー中ずっと降るので上限は14（軽量モードではプレイ中出さない）。
-    if (reducedMotion || activeConfetti >= 14) return;
+    // フィーバー中ずっと降るので上限は10（軽量モードではプレイ中出さない）。
+    if (reducedMotion || activeConfetti >= 10) return;
     if (liteMode && state === "playing") return;
     var p = confettiPool.pop() || makeEl("div", "confetti");
     p.style.display = "";
@@ -2358,7 +2382,7 @@
     ], { duration: 1700 + Math.random() * 1100, easing: "cubic-bezier(.25,.6,.45,1)" });
     anim.onfinish = function () {
       activeConfetti--;
-      releaseFx(p, confettiPool, 14);
+      releaseFx(p, confettiPool, 10);
     };
   }
   function spawnConfettiN(n) {
@@ -3192,7 +3216,7 @@
       confettiTimer -= dt;
       if (confettiTimer <= 0) {
         spawnConfetti();
-        confettiTimer = 0.22;
+        confettiTimer = 0.34;
       }
       if (feverLeft <= 0) endFever(false);
     }
@@ -3305,16 +3329,17 @@
   var frameMsEma = 16.7, playFrames = 0;
   function frame(now) {
     requestAnimationFrame(frame);
+    bgmPump(); // BGM予約の補充（済んでいれば即戻る。タイマー遅延の保険）
     var rawMs = now - lastT;
     var dt = Math.min(0.05, rawMs / 1000);
     lastT = now;
     // プレイ中のフレーム間隔を測り、落ちが続く端末は軽量表示へ自動で落とす
     // （粒子・紙吹雪の上限と背景・発光の描画を削る。見た目はほぼ同じ）。
     if (state === "playing" && !liteMode && rawMs > 0 && rawMs < 250) {
-      frameMsEma += (rawMs - frameMsEma) * 0.04;
+      frameMsEma += (rawMs - frameMsEma) * 0.08;
       playFrames++;
-      if ((playFrames > 60 && frameMsEma > 26) ||
-          (playFrames > 150 && frameMsEma > 19.5)) {
+      if ((playFrames > 20 && frameMsEma > 30) ||
+          (playFrames > 45 && frameMsEma > 21)) {
         liteMode = true;
         stage.classList.add("lite");
       }
@@ -3359,10 +3384,10 @@
       return;
     }
     updateEffectTimers(dt);
-    // HUDの定期更新は20Hzで十分（スコア・コンボ等はキャッチ時に即時更新される）。
+    // HUDの定期更新は12.5Hzで十分（スコア・コンボ等はキャッチ時に即時更新される）。
     // 毎フレームのDOM書き換え判定と文字列生成を避ける。
     hudTimer += dt;
-    if (hudTimer >= 0.05 || (hudPending && hudTimer >= 0.034)) { hudTimer = 0; updateHud(true); }
+    if (hudTimer >= 0.08 || (hudPending && hudTimer >= 0.05)) { hudTimer = 0; updateHud(true); }
     updateSpawning(dt);
     updateItems(dt);
   }
