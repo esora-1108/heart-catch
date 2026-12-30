@@ -20,6 +20,12 @@
   function setImgSrc(img, src) {
     if (img.getAttribute("src") !== src) img.src = src;
   }
+  /* 裏レイヤー用: src を入れて decode まで済ませておく（切替時の待ちをなくす） */
+  function primeImgSrc(img, src) {
+    if (img.getAttribute("src") === src) return;
+    img.src = src;
+    if (img.decode) img.decode().catch(function () {});
+  }
   /* プールへ戻す（上限を超えた分は破棄）。粒子・紙吹雪・アイテム共用。 */
   function releasePooled(el, pool, cap) {
     if (pool.length < cap) pool.push(el); else el.remove();
@@ -92,8 +98,10 @@
   var preloadQueue = [];
   var preloadQueued = {};
   var preloadRunning = false;
+  var lastCharTapAt = 0; // キャラ選択タップ直後は先読みを止めて切替描画を優先
   function pumpPreloadQueue() {
     if (preloadRunning) return;
+    if (Date.now() - lastCharTapAt < 350) { setTimeout(pumpPreloadQueue, 120); return; }
     var src = preloadQueue.shift();
     if (!src) return;
     preloadRunning = true;
@@ -186,6 +194,7 @@
   var charPreview = $("charPreview");
   var previewInner = $("previewInner");
   var previewImg = $("previewImg");
+  var previewImgAlt = $("previewImgAlt");
   var previewName = $("previewName");
   var selectLabel = $("selectLabel");
   var skillLabel = $("skillLabel");
@@ -448,6 +457,7 @@
   var voicePreloadRunning = false;
   function pumpVoicePreloadQueue() {
     if (voicePreloadRunning) return;
+    if (Date.now() - lastCharTapAt < 350) { setTimeout(pumpVoicePreloadQueue, 120); return; }
     var job = voicePreloadQueue.shift();
     if (!job) return;
     voicePreloadRunning = true;
@@ -607,15 +617,22 @@
     // プレビュー差し替えで未読み込み画像を待つことになるため即時読み込み。
     // 隠しキャラだけは出現まで src を入れない（読み込み自体もしない）。
     if (!def.hidden) img.src = def.normal;
+    // 殺意絵は重ねた裏レイヤーに用意しておき、切替時は表示入替だけにする
+    // （src差し替えの再デコード待ちをなくす。srcは選択後に初めて入れる）
+    var evilImg = makeEl("img", "cardEvilImg");
+    evilImg.alt = "";
+    evilImg.setAttribute("aria-hidden", "true");
+    evilImg.draggable = false;
+    evilImg.decoding = "async";
     var badge = makeEl("span", "checkBadge");
     badge.setAttribute("aria-hidden", "true");
     badge.innerHTML = CHECK_SVG;
     var name = makeEl("span", "charName" + (def.name.length >= 7 ? " long" : ""));
     name.innerHTML = charNameHTML(def);
-    appendAll(card, [img, badge, name]);
+    appendAll(card, [img, evilImg, badge, name]);
     if (isHiddenLocked(id)) card.style.display = "none";
     charRow.appendChild(card);
-    charCards.push({ id: id, card: card, img: img, name: name });
+    charCards.push({ id: id, card: card, img: img, evilImg: evilImg, name: name });
   });
   function charCardEntry(id) {
     return charCards.filter(function (e) { return e.id === id; })[0];
@@ -647,15 +664,23 @@
       };
     }
   }
-  /* 変身演出: 赤黒いフラッシュ＋バナー＋赤い粒子＋低い音 */
+  /* 変身演出: 赤黒いフラッシュ＋バナー＋赤い粒子＋低い音。
+     見た目の切替が最優先なので、演出は全部「切替が描画された後」に回す。
+     フラッシュを切替と同時に出すと絵の変化が覆われて遅く感じるため、
+     開始不透明度も下げて短くする。 */
+  var evilFlashAnim = null;
+  function cancelTransformFx() {
+    if (evilFlashAnim) { evilFlashAnim.cancel(); evilFlashAnim = null; }
+    evilBannerCtl.hide();
+  }
   function transformFx(seq) {
-    // 即時: バナーとフラッシュだけ。粒子・音・振動まで同じフレームで
-    // やると最初の描画が遅れるので、描画後に回す（見た目はほぼ同時）。
-    evilBannerCtl.show("殺意の波動に目覚めた！", 1750);
-    evilFlash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, easing: "ease-out" });
     afterPaint(function () {
-      if (seq && seq !== selectSeq) return; // すぐ戻したら鳴らさない・散らさない
+      if (seq && seq !== selectSeq) return;
       if (!evil) return;
+      evilBannerCtl.show("殺意の波動に目覚めた！", 1750);
+      if (evilFlashAnim) evilFlashAnim.cancel();
+      evilFlashAnim = evilFlash.animate(
+        [{ opacity: 0.5 }, { opacity: 0 }], { duration: 380, easing: "ease-out" });
       sndEvil();
       vibrate([40, 30, 90]);
       if (!reducedMotion) {
@@ -679,8 +704,9 @@
       }
     });
   }
-  function updateCharCards(id) {
+  function updateCharCards(id, onlyId) {
     charCards.forEach(function (entry) {
+      if (onlyId && entry.id !== onlyId) return; // 殺意切替時は選択中カードだけ
       var card = entry.card;
       var on = entry.id === id;
       var def = CHARACTERS[entry.id];
@@ -689,17 +715,26 @@
       if (card.getAttribute("aria-pressed") !== pressed) {
         card.setAttribute("aria-pressed", pressed);
       }
-      card.classList.toggle("evil", on && evil);
+      var showEvil = on && evil;
+      card.classList.toggle("evil", showEvil);
       if (!isHiddenLocked(entry.id)) {
-        var src = on && evil ? def.evil : def.normal;
-        setImgSrc(entry.img, src);
+        var evilReady = entry.evilImg.getAttribute("src") === def.evil &&
+          entry.evilImg.complete && entry.evilImg.naturalWidth > 0;
+        if (showEvil && evilReady) {
+          entry.evilImg.style.visibility = "visible";
+          entry.img.style.visibility = "hidden";
+        } else {
+          entry.evilImg.style.visibility = "hidden";
+          entry.img.style.visibility = "";
+          setImgSrc(entry.img, showEvil ? def.evil : def.normal);
+        }
       }
-      var nameHtml = on && evil ? "殺意<br>" + charNameHTML(def) : charNameHTML(def);
+      var nameHtml = showEvil ? "殺意<br>" + charNameHTML(def) : charNameHTML(def);
       if (entry._nameHtml !== nameHtml) {
         entry._nameHtml = nameHtml;
         entry.name.innerHTML = nameHtml;
       }
-      var label = on && evil
+      var label = showEvil
         ? "殺意の波動に目覚めた" + def.name + "（もう一度タップで戻る）。スキル：" + def.evilSkillName + "。" + def.evilSkillDesc
         : def.name + "をえらぶ。スキル：" + def.skillName + "。" + def.skillDesc +
           (on ? "。もう一度タップすると…？" : "");
@@ -735,6 +770,12 @@
       { transform: "translateY(0) scale(1, 1)", opacity: 1 }
     ], 340);
   }
+  // 現在フォームのスキル表示（通常／殺意）一式
+  function currentSkill(def) {
+    return evil
+      ? { label: "殺意スキル", name: def.evilSkillName, desc: def.evilSkillDesc }
+      : { label: "スキル", name: def.skillName, desc: def.skillDesc };
+  }
   var lastSkillBarKey = "";
   function updateSkillBar(id) {
     var key = id + (evil ? ":evil" : "");
@@ -744,19 +785,49 @@
     // フルネームはプレビュー枠内（previewName）だけに出す。下の見出しは重複させない
     if (evil) selectLabel.textContent = "殺意の波動に目覚めた！";
     else selectLabel.innerHTML = 'キャラをえらんでね <span class="evilHint">（もう一度タップで…？）</span>';
-    skillLabel.textContent = evil ? "殺意スキル" : "スキル";
-    skillName.textContent = evil ? def.evilSkillName : def.skillName;
-    skillDesc.textContent = (evil ? def.evilSkillDesc : def.skillDesc) +
-      "／必殺技：" + def.specialName;
+    var skill = currentSkill(def);
+    skillLabel.textContent = skill.label;
+    skillName.textContent = skill.name;
+    skillDesc.textContent = skill.desc + "／必殺技：" + def.specialName;
   }
-  /* タップ直後に必要なのはプレビューだけ。タイトル絵・難易度画面・
-     必殺ボタン名など今見えていない要素の差し替えは描画後へ回す。 */
+  /* プレビューは2枚重ね（通常／殺意）の二重バッファ。
+     殺意⇔通常の切替では src を差し替えず表示/非表示を入れ替えるだけに
+     するので、画像の再読み込み・再デコード待ちが一切ない。
+     裏の1枚には反対フォームの絵を描画後に先回りで入れて decode しておく。
+     タイトル絵・難易度画面など今見えていない要素の差し替えも描画後へ。 */
+  var previewLayers = [previewImg, previewImgAlt];
+  var previewActive = 0;
   function updatePreviewImage(id) {
     var def = CHARACTERS[id];
     var previewSrc = evil ? def.evil : def.normal;
-    setImgSrc(previewImg, previewSrc);
-    previewImg.alt = evil ? def.altEvil : def.altNormal;
+    var cur = previewLayers[previewActive];
+    if (cur.getAttribute("src") !== previewSrc) {
+      var back = previewLayers[1 - previewActive];
+      if (back.getAttribute("src") === previewSrc) {
+        // 裏に用意済みの絵へ即切替（src差し替えなし）
+        back.classList.remove("previewHidden");
+        back.removeAttribute("aria-hidden");
+        cur.classList.add("previewHidden");
+        cur.setAttribute("aria-hidden", "true");
+        previewActive = 1 - previewActive;
+        cur = back;
+      } else {
+        setImgSrc(cur, previewSrc); // 別キャラ選択直後など未用意の場合のみ
+      }
+    }
+    cur.alt = evil ? def.altEvil : def.altNormal;
     previewName.innerHTML = evil ? evilNameHTML(def) : charNameHTML(def);
+  }
+  // 裏レイヤーに反対フォームの絵を用意してデコードまで済ませる（描画後に呼ぶ）
+  function primePreviewBack(id) {
+    var def = CHARACTERS[id];
+    if (!def) return;
+    primeImgSrc(previewLayers[1 - previewActive], evil ? def.normal : def.evil);
+  }
+  function primeCardEvil(id) {
+    var entry = charCardEntry(id);
+    if (!entry || isHiddenLocked(id)) return;
+    primeImgSrc(entry.evilImg, CHARACTERS[id].evil);
   }
   function updateDeferredCharImages(id) {
     var def = CHARACTERS[id];
@@ -767,23 +838,23 @@
     var diffSrc = evil ? def.evilChibi : def.chibi;
     setImgSrc(diffCharImg, diffSrc);
     diffCharName.innerHTML = previewName.innerHTML;
+    var skill = currentSkill(def);
     diffSkillText.textContent =
-      (evil ? "殺意スキル：" : "スキル：") + (evil ? def.evilSkillName : def.skillName) +
-      "／必殺技：" + def.specialName;
+      skill.label + "：" + skill.name + "／必殺技：" + def.specialName;
     specialBtnName.textContent = def.specialNameBtn || def.specialName;
     specialBtn.setAttribute("aria-label", "必殺技 " + def.specialName + "：" + def.specialDesc);
   }
   var selectSeq = 0;
-  function selectChar(id, pop) {
+  function selectChar(id, pop, onlyCard) {
     if (!CHARACTERS[id]) return 0;
     if (id !== selectedChar) evil = false; // 別キャラを選ぶと邪悪フォーム解除
     selectedChar = id;
     var seq = ++selectSeq;
-    stage.dataset.char = id;
+    if (stage.dataset.char !== id) stage.dataset.char = id;
     stage.classList.toggle("evil", evil);
-    // 即時: 選択状態・プレビュー・ポップ演出だけを先に描画する
+    // 即時: プレビュー・選択状態だけを先に描画する（演出は後回し）
     updatePreviewImage(id);
-    updateCharCards(id);
+    updateCharCards(id, onlyCard ? id : null);
     updateSkillBar(id);
     if (pop) {
       var entry = charCardEntry(id);
@@ -797,6 +868,8 @@
        なるため、プレイ中／リザルト中だけ行う。 */
     afterPaint(function () {
       if (seq !== selectSeq) return; // 連続タップ時は最新選択分だけ
+      primePreviewBack(id); // 次の殺意⇔通常切替を即時にするため裏を用意
+      primeCardEvil(id);
       updateDeferredCharImages(id);
       if (state === "playing" || state === "paused" || state === "ended") {
         setSprite(state === "ended" ? "normal" : "chibi");
@@ -836,8 +909,9 @@
     sachikoFlash();
     sndFever();
     vibrate([60, 40, 60, 40, 160]);
-    sachikoRings(stageW() / 2, stageH() * 0.38, 3, 3.4);
-    burst(stageW() / 2, stageH() * 0.38, 60, SACHIKO_COLORS,
+    var cx = stageW() / 2, cy = stageH() * 0.38;
+    sachikoRings(cx, cy, 3, 3.4);
+    burst(cx, cy, 60, SACHIKO_COLORS,
       { sizeSpread: 16, distBase: 70, distSpread: 150, lift: 60, durBase: 750, durSpread: 450 });
     [0.18, 0.82].forEach(function (fx) {
       burst(stageW() * fx, stageH() * 0.28, 26, SACHIKO_COLORS,
@@ -880,12 +954,16 @@
   function chooseChar(id) {
     // 選択中のキャラをもう一度タップ → 殺意の波動に目覚める（もう一度で戻る）。
     // 別キャラを選んだ場合は selectChar 側で殺意フォームが解除される。
-    // 見た目の更新を先に済ませ、AudioContext の生成・再開はその後
-    // （同じタップ処理内なので音の許可はそのまま効く）
-    if (id === selectedChar) evil = !evil;
-    var seq = selectChar(id, true);
-    if (evil) transformFx(seq);
-    ensureAudio();
+    // 殺意⇔通常の切替は見た目最優先: ポップ演出（縮小・半透明から始まる）
+    // は出さず即スナップ、通常へ戻る時は残ったバナー/フラッシュも即消す。
+    // AudioContext の生成・再開は描画後（タップ直後の描画を塞がない）。
+    lastCharTapAt = Date.now();
+    var toggling = id === selectedChar;
+    if (toggling) evil = !evil;
+    var seq = selectChar(id, !toggling, toggling);
+    if (toggling && evil) transformFx(seq);
+    else if (toggling) cancelTransformFx();
+    afterPaint(ensureAudio);
     if (recordCharSelect(id, evil)) { revealHiddenChar(); return; }
     // 選択した瞬間にそのキャラの声でしゃべる（start音声）。
     // 演出の描画後に再生し、連続タップ時は最新選択分だけ鳴らす。
@@ -958,7 +1036,7 @@
     if (before < SPECIAL_MAX && specialGauge >= SPECIAL_MAX) {
       sndSpecialReady();
       playVoice(specialVoiceKind(true));
-      floatText(stageW() / 2, stageH() * 0.34, "必殺技 OK！", "big");
+      floatTextCenter(0.34, "必殺技 OK！", "big");
       vibrate([30, 30, 60]);
     }
   }
@@ -1371,6 +1449,10 @@
       releasePooled(el, floatPool, 12);
     };
   }
+  // 画面中央の大きなお知らせ文字（yRatio はステージ高さに対する割合）
+  function floatTextCenter(yRatio, text, cls) {
+    floatText(stageW() / 2, stageH() * yRatio, text, cls);
+  }
   /* 座頭市の雲斬り: 白い斬撃ラインが雲を斜めに切り裂く（殺意版は赤い二重斬り） */
   function slashFx(x, y, evilSlash) {
     if (reducedMotion) return;
@@ -1750,7 +1832,7 @@
     if (wasFever && !silent) {
       // 終了後は10秒クールダウン（その間は再発動しない）
       feverCooldown = FEVER_COOLDOWN;
-      floatText(stageW() / 2, stageH() * 0.3, "フィーバー終了", "big");
+      floatTextCenter(0.3, "フィーバー終了", "big");
       sndFeverEnd();
     }
     lastHud.mult = -1;
@@ -2132,7 +2214,7 @@
       });
       slashFx(girlX, stageH() * 0.45, evil);
       sndIaido();
-      floatText(stageW() / 2, stageH() * 0.42,
+      floatTextCenter(0.42,
         slashed > 0 ? "一閃・雲斬り！ 雲" + slashed + "個がハートに！" : "一閃・雲斬り！（雲なし）", "slash");
     },
     // お姉さん「超筋肉キャッチ」: 6秒間範囲拡大＋雲も叩き落として得点
@@ -2147,7 +2229,7 @@
       var got = collectMany(items.slice(), charDef().scoreMult || 1);
       suppressSpecialGain = false;
       score += got.total;
-      floatText(stageW() / 2, stageH() * 0.42,
+      floatTextCenter(0.42,
         "怨念回収！" + (got.total > 0 ? " +" + got.total : "") + (got.gotPower ? " アイテムも！" : ""), "evil");
       sndGrudge();
     },
@@ -2167,7 +2249,7 @@
       });
       spawnConfettiN(18);
       shakeStage(9);
-      floatText(stageW() / 2, stageH() * 0.42,
+      floatTextCenter(0.42,
         "紅白・鳳凰乱舞！" + (turned > 0 ? " 雲" + turned + "個がハートに！" : "") + " 10秒フィーバー！", "big");
     }
   };
@@ -2361,6 +2443,7 @@
       updatePreviewImage(selectedChar);
       updateCharCards(selectedChar);
       updateSkillBar(selectedChar);
+      afterPaint(function () { primePreviewBack(selectedChar); primeCardEvil(selectedChar); });
       // 殺意変身の粒子位置を事前に測っておく（タップ時に測らない）
       afterPaint(cachePreviewCenter);
       // 選択で必要になる絵・声の先読みを優先キューへ（1件ずつ処理）
