@@ -300,6 +300,7 @@
   var skillLabel = $("skillLabel");
   var skillName = $("skillName");
   var skillDesc = $("skillDesc");
+  var playTip = $("playTip");
   var diffList = $("diffList");
   var diffCharImg = $("diffCharImg");
   var diffCharName = $("diffCharName");
@@ -313,6 +314,9 @@
   var rankBadge = $("rankBadge");
   var finalScoreEl = $("finalScore");
   var endComment = $("endComment");
+  var endQuip = $("endQuip");
+  var shareBtn = $("shareBtn");
+  var shareStatus = $("shareStatus");
   var statCaught = $("statCaught");
   var statCombo = $("statCombo");
   var statBest = $("statBest");
@@ -407,6 +411,15 @@
   function audioTime(delay) {
     return (!soundOn || !audioCtx) ? null : audioCtx.currentTime + (delay || 0);
   }
+  // 鳴り終わった音源とその経路ノードを切り離す（ノードを溜めない）
+  function disconnectOnEnded(source, nodes) {
+    source.onended = function () {
+      try { source.disconnect(); } catch (err) {}
+      (nodes || []).forEach(function (node) {
+        try { node.disconnect(); } catch (err) {}
+      });
+    };
+  }
   // vol から無音へ指数減衰するゲインを作って master に繋ぐ（打撃音用）
   function decayGain(vol, t, dur) {
     var g = audioCtx.createGain();
@@ -426,6 +439,7 @@
     g.gain.exponentialRampToValueAtTime(vol || 0.22, t + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(masterGain);
+    disconnectOnEnded(o, [g]);
     o.start(t); o.stop(t + dur + 0.05);
   }
   var SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98, 1760];
@@ -486,7 +500,9 @@
     var src = audioCtx.createBufferSource(); src.buffer = sharedNoiseBuffer();
     var f = audioCtx.createBiquadFilter();
     f.type = filterType || "bandpass"; f.frequency.value = freq || 1800; f.Q.value = q || 0.8;
-    src.connect(f); f.connect(decayGain(vol, t, dur));
+    var g = decayGain(vol, t, dur);
+    src.connect(f); f.connect(g);
+    disconnectOnEnded(src, [f, g]);
     src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
   }
   /* 太鼓: ピッチが急降下する低音打撃 */
@@ -498,7 +514,9 @@
     o.type = "sine";
     o.frequency.setValueAtTime(hi || 190, t);
     o.frequency.exponentialRampToValueAtTime(lo || 58, t + dur);
-    o.connect(decayGain(vol, t, dur));
+    var g = decayGain(vol, t, dur);
+    o.connect(g);
+    disconnectOnEnded(o, [g]);
     o.start(t); o.stop(t + dur + 0.02);
   }
   /* 必殺ゲージ満タン: キャラ声が主役、合成音は控えめな補助のキラッだけ */
@@ -598,11 +616,16 @@
     bgmHellIn.connect(shaper); shaper.connect(low); low.connect(bgmGain);
     sharedNoiseBuffer(); // ハット用ノイズを先に用意しておく（共用バッファ）
   }
-  function bgmTrack(node) {
+  function bgmTrack(node, chain) {
     bgmNodes.push(node);
     node.onended = function () {
       var i = bgmNodes.indexOf(node);
       if (i >= 0) bgmNodes.splice(i, 1);
+      // エンベロープ等の経路ノードも切り離して溜めない
+      try { node.disconnect(); } catch (err) {}
+      (chain || []).forEach(function (n) {
+        try { n.disconnect(); } catch (err) {}
+      });
     };
   }
   // vol から無音へ減衰するゲインを作って dest に繋ぐ（BGM各音の共通部品。
@@ -620,8 +643,8 @@
     return g;
   }
   // 追跡対象にして t に開始し、endAfter 秒後に止める
-  function bgmStart(node, t, endAfter) {
-    bgmTrack(node);
+  function bgmStart(node, t, endAfter, chain) {
+    bgmTrack(node, chain);
     node.start(t); node.stop(t + endAfter);
   }
   // BGM用の1音。opts: type / vol / dest / attack / detune(セント)
@@ -631,16 +654,18 @@
     o.type = opts.type || "triangle";
     o.frequency.setValueAtTime(freq, t);
     if (opts.detune) o.detune.value = opts.detune;
-    o.connect(bgmEnvelope(opts.dest, t, opts.vol || 0.1, dur, opts.attack || 0.012));
-    bgmStart(o, t, dur + 0.05);
+    var env = bgmEnvelope(opts.dest, t, opts.vol || 0.1, dur, opts.attack || 0.012);
+    o.connect(env);
+    bgmStart(o, t, dur + 0.05, [env]);
   }
   function bgmHat(t, vol) {
     var src = audioCtx.createBufferSource();
     src.buffer = sharedNoiseBuffer();
     var f = audioCtx.createBiquadFilter();
     f.type = "highpass"; f.frequency.value = 6500;
-    src.connect(f); f.connect(bgmEnvelope(null, t, vol, 0.035));
-    bgmStart(src, t, 0.06);
+    var env = bgmEnvelope(null, t, vol, 0.035);
+    src.connect(f); f.connect(env);
+    bgmStart(src, t, 0.06, [f, env]);
   }
   // 心臓の鼓動／キック: ピッチが急降下する低音（予約時刻 t に鳴らす）
   function bgmDrum(t, vol, hi, lo, dur) {
@@ -648,8 +673,9 @@
     o.type = "sine";
     o.frequency.setValueAtTime(hi, t);
     o.frequency.exponentialRampToValueAtTime(lo, t + dur);
-    o.connect(bgmEnvelope(null, t, vol, dur));
-    bgmStart(o, t, dur + 0.05);
+    var env = bgmEnvelope(null, t, vol, dur);
+    o.connect(env);
+    bgmStart(o, t, dur + 0.05, [env]);
   }
   // 不協和な鐘（基音＋非整数倍の倍音を長く響かせる）
   function bgmBell(midi, t, vol) {
@@ -1153,6 +1179,7 @@
     skillLabel.textContent = skill.label;
     skillName.textContent = skill.name;
     skillDesc.textContent = skill.desc + "／必殺技：" + def.specialName;
+    playTip.textContent = (evil && def.evilPlayTip) || def.playTip || "";
   }
   /* プレビューは2枚重ね（通常／殺意）の二重バッファ。
      殺意⇔通常の切替では src を差し替えず表示/非表示を入れ替えるだけに
@@ -1275,7 +1302,7 @@
     if (hiddenImagesPrimed) return;
     hiddenImagesPrimed = true;
     var def = CHARACTERS[HIDDEN_CHAR_ID];
-    [def.normal, def.evil].forEach(function (src) {
+    [def.normal, def.evil, def.chibi, def.evilChibi].forEach(function (src) {
       if (!src || preloadedImgs[src]) return;
       var img = new Image();
       img.decoding = "async";
@@ -1927,10 +1954,12 @@
     }
   }
   var floatPool = [], activeFloats = 0;
+  var FLOAT_POOL_CAP = 12; // 得点ポップアップ等のDOMプール上限
   function floatText(x, y, text, cls) {
     // 同時キャッチで得点文字が重なりすぎる時は間引く（影付き文字は描画が重い）。
-    // 大きな告知（big/evil/fever）は優先して出す。
-    if (activeFloats >= (liteMode ? 2 : 4) && cls !== "big" && cls !== "evil") return;
+    // 大きな告知（big/evil/コンボ節目）は優先して出す。
+    var priority = /(^| )(big|evil|comboMilestone)( |$)/.test(cls || "");
+    if (activeFloats >= (liteMode ? 4 : 8) && !priority) return;
     x = px(x); y = px(y);
     activeFloats++;
     var el = floatPool.pop() || makeEl("div");
@@ -1944,11 +1973,33 @@
       { transform: base + "translate(-50%,-90%) scale(1.12)", opacity: 1, offset: 0.25 },
       { transform: base + "translate(-50%,-190%) scale(1)", opacity: 0 }
     ], { duration: 880, easing: "ease-out" });
-    anim.onfinish = function () { activeFloats--; releaseFx(el, floatPool, 8); };
+    anim.onfinish = function () { activeFloats--; releaseFx(el, floatPool, FLOAT_POOL_CAP); };
   }
   // 画面中央の大きなお知らせ文字（yRatio はステージ高さに対する割合）
   function floatTextCenter(yRatio, text, cls) {
     floatText(stageW() / 2, stageH() * yRatio, text, cls);
+  }
+  /* キャッチ位置の小さなリング＋斬撃風ライン。キャラ別カラーはCSSクラスで
+     色分けし、殺意フォームは赤黒寄りにする。プール再利用＋間引きで上限付き。 */
+  var catchRingPool = [], activeCatchRings = 0, catchRingGate = throttleGate(80);
+  function catchRingFx(x, y) {
+    if (reducedMotion || activeCatchRings >= (liteMode ? 3 : 6)) return;
+    if (!catchRingGate()) return;
+    activeCatchRings++;
+    var el = catchRingPool.pop() || makeEl("div");
+    el.className = "catchRing char-" + selectedChar + (evil ? " evilRing" : "");
+    el.style.display = "";
+    el.style.left = px(x) + "px";
+    el.style.top = px(y) + "px";
+    stage.appendChild(el);
+    var anim = el.animate([
+      { transform: "translate(-50%,-50%) scale(0.35) rotate(-14deg)", opacity: 1 },
+      { transform: "translate(-50%,-50%) scale(1.18) rotate(10deg)", opacity: 0 }
+    ], { duration: 380, easing: "cubic-bezier(.17,.67,.35,1)" });
+    anim.onfinish = function () {
+      activeCatchRings--;
+      releaseFx(el, catchRingPool, 8);
+    };
   }
   /* 座頭市の雲斬り: 白い斬撃ラインが雲を斜めに切り裂く（殺意版は赤い二重斬り） */
   function slashFx(x, y, evilSlash) {
@@ -2422,8 +2473,10 @@
     if (r < cloudRate + 0.28) return "candy";
     return "heart";
   }
-  /* アイテム要素は種別ごとに使い回す。毎スポーンの innerHTML(SVG) 解析を避ける。 */
+  /* アイテム要素は種別ごとに使い回す。毎スポーンの innerHTML(SVG) 解析を避ける。
+     アイテムの状態オブジェクトもプールして、スポーン毎の確保をなくす。 */
   var itemPool = {};
+  var itemObjPool = [];
   function acquireItemEl(type) {
     var pool = itemPool[type];
     if (pool && pool.length) return pool.pop();
@@ -2443,18 +2496,20 @@
     var speedBase = (150 + (elapsed / totalTime) * 190) * diffDef().speed;
     var spawnX = margin + Math.random() * Math.max(10, stageW() - margin * 2);
     el.style.transform = "translate3d(" + px(spawnX - (type === "cloud" ? 29 : info.power ? 28 : 23)) + "px,-84px,0)";
-    items.push({
-      el: el, type: type,
-      x: spawnX,
-      y: -56,
-      vy: speedBase * (0.85 + Math.random() * 0.45) *
-          (type === "star" ? 1.18 : info.power ? 0.92 : 1),
-      sway: Math.random() * Math.PI * 2,
-      swayAmp: 10 + Math.random() * 22,
-      rot: info.power ? 0 : (Math.random() - 0.5) * 24,
-      vr: info.power ? 0 : (Math.random() - 0.5) * 70,
-      size: type === "cloud" ? 58 : info.power ? 56 : 46
-    });
+    var it = itemObjPool.pop() || {};
+    it.el = el; it.type = type;
+    it.x = spawnX;
+    it.y = -56;
+    it.vy = speedBase * (0.85 + Math.random() * 0.45) *
+        (type === "star" ? 1.18 : info.power ? 0.92 : 1);
+    it.sway = Math.random() * Math.PI * 2;
+    it.swayAmp = 10 + Math.random() * 22;
+    it.rot = info.power ? 0 : (Math.random() - 0.5) * 24;
+    it.vr = info.power ? 0 : (Math.random() - 0.5) * 70;
+    it.size = type === "cloud" ? 58 : info.power ? 56 : 46;
+    it.dead = false; it.returning = false; it.returned = false;
+    it.tossed = false; it.noCatch = 0; it._frame = 0; it._tf = "";
+    items.push(it);
   }
   function removeItem(it) {
     it.el.classList.remove("returningItem");
@@ -2462,12 +2517,14 @@
     var pool = itemPool[it.type] || (itemPool[it.type] = []);
     releasePooled(it.el, pool, 10);
   }
-  // 画面と items 配列の両方から取り除く
+  // 画面と items 配列の両方から取り除く（オブジェクトはプールへ戻す）
   function detachItem(it) {
+    if (it.dead) return;
     it.dead = true;
     removeItem(it);
     var idx = items.indexOf(it);
     if (idx >= 0) items.splice(idx, 1);
+    if (itemObjPool.length < 24) itemObjPool.push(it);
   }
   function setItemTransform(it, x) {
     // 整数px・整数度に丸めて、変わらないフレームは書き込まない
@@ -2502,11 +2559,14 @@
     });
     return turned;
   }
+  var COMBO_MILESTONE_TEXT = { 5: "5 COMBO!", 10: "GREAT!", 20: "AMAZING!", 30: "LEGENDARY!" };
   // キャッチ成功の共通処理（コンボ・最大コンボ・キャッチ数）
   function registerCatch() {
     combo++;
     if (combo > maxCombo) maxCombo = combo;
     caught++;
+    var milestone = COMBO_MILESTONE_TEXT[combo];
+    if (milestone) floatTextCenter(0.36, milestone, "comboMilestone");
   }
 
   function applyPower(type) {
@@ -2607,6 +2667,7 @@
       var feverStarted = checkFeverTrigger();
       applyPower(it.type);
       burst(cx, cy, 14);
+      catchRingFx(cx, cy);
       floatText(cx, cy - 20, info.name + "！ " + info.desc, "big");
       bounceGirl("catchBounce");
       sndPower();
@@ -2626,7 +2687,10 @@
       score += pts;
       burst(cx, cy, it.type === "star" || fever ? 12 : 8,
         selectedChar === HIDDEN_CHAR_ID ? SACHIKO_COLORS : undefined);
-      floatText(cx, cy - 18, "+" + pts + (skillMult > 1 ? "♥" : ""), fever || doubleLeft > 0 ? "fever" : it.type === "star" ? "big" : "");
+      catchRingFx(cx, cy);
+      floatText(cx, cy - 18, "+" + pts + (skillMult > 1 ? "♥" : ""),
+        (fever || doubleLeft > 0 ? "fever " : it.type === "star" ? "big " : "") +
+        "scorePop char-" + selectedChar + (evil ? " evilPop" : ""));
       bounceGirl("catchBounce");
       if (it.type === "star") sndStar();
       else sndCatch(combo);
@@ -2681,6 +2745,7 @@
       score += slashPts;
       slashFx(cx, cy);
       burst(cx, cy, 12);
+      catchRingFx(cx, cy);
       floatText(cx, cy - 22, "雲斬り！ +" + slashPts, "slash");
       bounceGirl("catchBounce");
       sndSlash();
@@ -2880,7 +2945,11 @@
       .forEach(function (overlay) { overlay.classList.add("hidden"); });
   }
   function clearItems() {
-    items.forEach(removeItem);
+    items.forEach(function (it) {
+      it.dead = true;
+      removeItem(it);
+      if (itemObjPool.length < 24) itemObjPool.push(it);
+    });
     items = [];
   }
   function startGame() {
@@ -2907,6 +2976,56 @@
     say(line("start"), 3300, null, "start");
     sndStart();
   }
+  /* リザルトの「変な一言」: キャラ×スコア帯（高900+／中450+／低）で変わる */
+  var lastResult = null;
+  function resultQuipFor(def, scoreValue) {
+    var lines = def.resultLines || {};
+    if (scoreValue >= 900) return lines.high || "";
+    if (scoreValue >= 450) return lines.mid || "";
+    return lines.low || "";
+  }
+  function shareText() {
+    if (!lastResult) return "";
+    var def = CHARACTERS[lastResult.charId];
+    var name = (lastResult.evil ? "殺意の波動に目覚めた" : "") + def.name;
+    return "ハート♥キャッチ！で" + lastResult.score + "点（" +
+      lastResult.diffLabel + "）！ " + name + "「" + lastResult.quip + "」";
+  }
+  function copyShareText(text) {
+    function done(ok) {
+      shareStatus.textContent = ok ? "コピーしたよ！" : "コピーできなかった…";
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); },
+        function () { done(false); });
+      return;
+    }
+    // 古い環境向けフォールバック
+    var ta = makeEl("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (err) {}
+    ta.remove();
+    done(ok);
+  }
+  function shareResult() {
+    if (!lastResult) return;
+    var text = shareText();
+    var url = location.href.split("#")[0].split("?")[0];
+    if (navigator.share) {
+      navigator.share({ title: "ハート♥キャッチ！", text: text, url: url })
+        .catch(function (err) {
+          // ユーザーが閉じただけなら何もしない。それ以外はコピーへ回す
+          if (!err || err.name !== "AbortError") copyShareText(text + " " + url);
+        });
+    } else {
+      copyShareText(text + " " + url);
+    }
+  }
   function endGame() {
     // スコアでポーズを変える: いい点はガッツ、よくない点はガッカリ
     resultPose = score >= 1000 ? "guts" : score < 500 ? "down" : "normal";
@@ -2932,6 +3051,13 @@
     rankBadge.textContent = rankInfo.rank;
     finalScoreEl.textContent = score;
     endComment.innerHTML = comment;
+    var quip = resultQuipFor(charDef(), score);
+    endQuip.textContent = quip ? "「" + quip + "」" : "";
+    shareStatus.textContent = "";
+    lastResult = {
+      score: score, charId: selectedChar, evil: evil,
+      quip: quip, diffLabel: diffDef().label
+    };
     statCaught.textContent = caught;
     statCombo.textContent = maxCombo;
     statBest.textContent = best;
@@ -3112,6 +3238,11 @@
   onTap($("startBtn"), function () {
     if (state !== "ready" || menuScreen !== "diff") return;
     startGame();
+  });
+  // シェアはユーザー操作の文脈を保つため click で受ける
+  shareBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    shareResult();
   });
   onTap($("retryBtn"), startGame);
   onTap($("changeCharBtn"), backToSelect);
