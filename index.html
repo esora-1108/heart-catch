@@ -17,7 +17,7 @@
     <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800&display=swap" rel="stylesheet" />
     <!-- ランキング取得（Supabase）への接続を先に張っておく -->
     <link rel="preconnect" href="https://bkgltqhtuhlxpdpwmsnf.supabase.co" crossorigin />
-    <link rel="stylesheet" href="css/style.css?v=20261230am" />
+    <link rel="stylesheet" href="css/style.css?v=20261230an" />
   </head>
   <body>
     <main id="stage" data-state="ready" data-char="lavender" data-pose="normal" aria-label="ハートキャッチ ゲーム画面">
@@ -124,6 +124,7 @@
           <div class="charRow" id="charRow" role="group" aria-label="キャラクターセレクト"></div>
           </div>
           <p id="skillBar" aria-live="polite"><span id="skillLabel">スキル</span><span id="skillName">ハートブースト</span><span id="skillDesc">ハート・キャンディ・お星さまの得点が1.5倍</span></p>
+          <p id="playTip" aria-live="polite">おすすめ：星とキャンディを優先して拾うと点が伸びるよ</p>
         </div>
         <div class="navRow">
           <button class="ghostBtn" id="backToTitleBtn" type="button">◀ タイトル</button>
@@ -174,6 +175,7 @@
             </div>
           </div>
           <p class="endComment" id="endComment"></p>
+          <p class="endQuip" id="endQuip"></p>
           <div class="statRow">
             <div class="stat"><div class="v" id="statCaught">0</div><div class="k">キャッチ数</div></div>
             <div class="stat"><div class="v" id="statCombo">0</div><div class="k">最大コンボ</div></div>
@@ -198,6 +200,8 @@
             <button class="bigBtn" id="retryBtn" type="button">もういっかい！</button>
             <button class="ghostBtn" id="changeCharBtn" type="button">キャラをかえる</button>
           </div>
+          <button class="ghostBtn shareBtn" id="shareBtn" type="button">スコアをシェア</button>
+          <p class="shareStatus" id="shareStatus" role="status" aria-live="polite"></p>
         </div>
       </section>
 
@@ -213,10 +217,10 @@
       </button>
     </main>
 
-    <script src="js/data/items.js?v=20261230am"></script>
-    <script src="js/data/characters.js?v=20261230am"></script>
-    <script src="js/data/voices.js?v=20261230am"></script>
-    <script src="js/data/diffs.js?v=20261230am"></script>
-    <script src="js/main.js?v=20261230am"></script>
+    <script src="js/data/items.js?v=20261230an"></script>
+    <script src="js/data/characters.js?v=20261230an"></script>
+    <script src="js/data/voices.js?v=20261230an"></script>
+    <script src="js/data/diffs.js?v=20261230an"></script>
+    <script src="js/main.js?v=20261230an"></script>
   </body>
 </html>
