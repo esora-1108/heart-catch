@@ -1748,49 +1748,60 @@ body {
 #stage[data-char="sachiko"] .girlDepth.d2 { background: #7f1d1d; }
 #stage[data-char="sachiko"] #girl { width: clamp(160px, 44%, 224px); }
 #stage[data-char="sachiko"][data-state="ended"] #girl { width: clamp(112px, 31%, 144px); }
-/* 幸子だけカード枠に縛られない: 枠・背景なしで、巨大衣装が
-   カードの外（上・左右）へ大きくはみ出すラスボス表示 */
+/* 幸子の通常／殺意絵は巨大衣装が画面端まで達する一枚絵。
+   背景ごと全面に敷き（cover）、内側に四角い絵の境界を作らない。
+   プレビューは枠いっぱい、カード・難易度サムネは角丸ポスター表示。 */
+#stage[data-char="sachiko"] #previewInner { inset: 0; }
+#stage[data-char="sachiko"] .previewImgLayer,
+.charCard[data-char="sachiko"] img,
+#stage[data-char="sachiko"] #diffCharImg {
+  object-fit: cover; object-position: 50% 20%;
+  filter: none;
+}
+#stage[data-char="sachiko"] .previewImgLayer { animation: none; transform: scale(1.04); }
+/* 全面絵の上でも「殺意の波動」が読めるよう文字を前面へ */
+#stage[data-char="sachiko"].evil #previewEvilText { z-index: 3; }
 .charCard[data-char="sachiko"] {
-  border-color: transparent; background: transparent; box-shadow: none;
-  overflow: visible; z-index: 3;
+  overflow: hidden; z-index: 3; padding: 0;
+  border-color: rgba(245,158,11,0.9); background: #7f1d1d;
+  box-shadow: 0 10px 22px rgba(127,29,29,0.45);
 }
 .charCard[data-char="sachiko"] img {
-  width: 168%; height: 122%;
-  margin: -24% 0 0 -34%;
-  filter: drop-shadow(0 10px 14px rgba(127,29,29,0.45))
-    drop-shadow(0 0 12px rgba(245,158,11,0.55));
+  width: 100%; height: 100%; margin: 0;
 }
 .charCard[data-char="sachiko"] .cardEvilImg {
-  left: -34%; right: auto; top: -18px; bottom: auto;
-  width: 168%; height: calc(122% - 54px);
+  left: 0; right: 0; top: 0; bottom: 0;
+  width: 100%; height: 100%;
 }
 .charCard[data-char="sachiko"][aria-pressed="false"] img {
   opacity: 0.82; transform: none;
 }
-.charCard[data-char="sachiko"][aria-pressed="true"],
+.charCard[data-char="sachiko"][aria-pressed="true"] {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245,158,11,0.65), 0 12px 26px rgba(127,29,29,0.55);
+}
 .charCard[data-char="sachiko"].evil {
-  border-color: transparent; background: transparent; box-shadow: none;
-}
-.charCard[data-char="sachiko"][aria-pressed="true"] img {
-  filter: drop-shadow(0 12px 16px rgba(127,29,29,0.5))
-    drop-shadow(0 0 20px rgba(245,158,11,0.95));
-}
-.charCard[data-char="sachiko"].evil img {
-  filter: drop-shadow(0 12px 16px rgba(0,0,0,0.65))
-    drop-shadow(0 0 22px rgba(220,38,38,0.95));
+  border-color: #ef4444;
+  box-shadow: 0 0 0 2px rgba(239,68,68,0.7), 0 0 24px rgba(220,38,38,0.8);
 }
 .charCard[data-char="sachiko"] .checkBadge {
-  top: -8px; right: -8px; z-index: 2;
+  top: 6px; right: 6px; z-index: 2;
   background: #dc2626; box-shadow: 0 5px 14px rgba(220,38,38,0.5);
 }
 .charCard[data-char="sachiko"][aria-pressed="true"] .charName { background: #dc2626; }
 /* カード名は「ラスボス／幸子」の2行固定（行途中で折らない） */
 .charCard[data-char="sachiko"] .charName {
-  bottom: 2px; z-index: 2;
+  bottom: 5px; z-index: 2;
   font-size: clamp(9.5px, 2.6vw, 13.5px); letter-spacing: -0.04em;
   padding: 4px 7px; white-space: nowrap; overflow-wrap: normal;
   border-color: rgba(245,158,11,0.9);
   box-shadow: 0 6px 16px rgba(127,29,29,0.35);
+}
+#stage[data-char="sachiko"] #diffCharImg { border-radius: 14px; }
+/* リザルトでも一枚絵として角丸で見せる */
+#stage[data-char="sachiko"][data-state="ended"] #girl img {
+  border-radius: 18px;
+  box-shadow: 0 14px 30px rgba(127,29,29,0.5);
 }
 
 /* 幸子のキャッチ範囲リング（判定幅0.8×キャラ幅の通常2倍=160%／殺意3倍=240%） */
@@ -1815,12 +1826,7 @@ body {
   transform: translate(-50%, -50%);
 }
 .sachikoRing.gold { border-color: rgba(245, 158, 11, 0.95); }
-#stage[data-char="sachiko"] #girl img {
-  filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.75));
-}
-#stage[data-char="sachiko"].evil #girl img {
-  filter: drop-shadow(0 0 20px rgba(220, 38, 38, 0.95));
-}
-#stage[data-char="sachiko"].fever #girl img {
-  filter: drop-shadow(0 0 20px rgba(245, 158, 11, 0.95));
-}
+#stage[data-char="sachiko"] { --sachiko-glow: 0 0 14px rgba(245, 158, 11, 0.75); }
+#stage[data-char="sachiko"].evil { --sachiko-glow: 0 0 20px rgba(220, 38, 38, 0.95); }
+#stage[data-char="sachiko"].fever { --sachiko-glow: 0 0 20px rgba(245, 158, 11, 0.95); }
+#stage[data-char="sachiko"] #girl img { filter: drop-shadow(var(--sachiko-glow)); }
