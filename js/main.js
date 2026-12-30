@@ -102,9 +102,16 @@
   var preloadQueued = {};
   var preloadRunning = false;
   var lastCharTapAt = 0; // キャラ選択タップ直後は先読みを止めて切替描画を優先
+  var preloadPaused = false; // 隠しキャラ出現絵の読み込み中は先読みを止める
+  // 画像・ボイス両キューの共通停止判定（タップ直後／出現絵読み込み中）
+  function preloadBlocked(pump) {
+    if (!preloadPaused && Date.now() - lastCharTapAt >= 350) return false;
+    setTimeout(pump, 120);
+    return true;
+  }
   function pumpPreloadQueue() {
     if (preloadRunning) return;
-    if (Date.now() - lastCharTapAt < 350) { setTimeout(pumpPreloadQueue, 120); return; }
+    if (preloadBlocked(pumpPreloadQueue)) return;
     var src = preloadQueue.shift();
     if (!src) return;
     preloadRunning = true;
@@ -467,7 +474,7 @@
   var voicePreloadRunning = false;
   function pumpVoicePreloadQueue() {
     if (voicePreloadRunning) return;
-    if (Date.now() - lastCharTapAt < 350) { setTimeout(pumpVoicePreloadQueue, 120); return; }
+    if (preloadBlocked(pumpVoicePreloadQueue)) return;
     var job = voicePreloadQueue.shift();
     if (!job) return;
     voicePreloadRunning = true;
@@ -906,16 +913,9 @@
   }
   function revealHiddenChar() {
     hiddenUnlock.unlocked = true;
+    var def = CHARACTERS[HIDDEN_CHAR_ID];
     var entry = charCardEntry(HIDDEN_CHAR_ID);
-    if (entry) {
-      entry.card.style.display = "";
-      // 出現まで src を入れていないので、ここで初めて読み込む
-      if (!entry.img.getAttribute("src")) {
-        entry.img.src = CHARACTERS[HIDDEN_CHAR_ID].normal;
-      }
-      popCard(entry);
-    }
-    evilBannerCtl.show("隠しキャラ「" + CHARACTERS[HIDDEN_CHAR_ID].name + "」出現！", 2400);
+    evilBannerCtl.show("隠しキャラ「" + def.name + "」出現！", 2400);
     sachikoFlash();
     sndFever();
     vibrate([60, 40, 60, 40, 160]);
@@ -928,11 +928,47 @@
         { sizeSpread: 13, distBase: 50, distSpread: 100, lift: 50, durBase: 700, durSpread: 400 });
     });
     spawnConfettiN(14);
-    // 出現直後の殺意変身で絵・奇声の読み込みを待たないよう優先先読み
-    preloadImages(charImageSrcs(CHARACTERS[HIDDEN_CHAR_ID],
-      ["evil", "evilChibi", "chibi"]), true);
-    preloadVoiceKinds(HIDDEN_CHAR_ID, ["evil-start", "start"], true);
-    playSelectVoice(selectChar(HIDDEN_CHAR_ID, true));
+    /* 出現まで幸子の絵は読み込んでいないので、ここが初回読み込みになる。
+       先に名前・スキル・カードだけ幸子へ切り替えると、絵が届くまで
+       「プレビューは前のキャラ／カードは空」という不一致になるため、
+       通常絵を最優先で読み込み、デコードできてからカード表示と
+       選択切替を一斉に行う。読み込み中は他の先読みも止めて帯域を譲る。
+       遅すぎる／失敗した場合は待ち続けず、そのまま切り替える。 */
+    var seqAtReveal = selectSeq;
+    var shown = false;
+    preloadPaused = true;
+    function showHiddenChar() {
+      if (shown) return;
+      shown = true;
+      preloadPaused = false;
+      if (!hiddenUnlock.unlocked) return; // 読み込み中に画面を離れたら出さない
+      if (entry) {
+        entry.img.fetchPriority = "high";
+        setImgSrc(entry.img, def.normal);
+        entry.card.style.display = "";
+        popCard(entry);
+      }
+      // 出現直後の殺意変身で絵・奇声の読み込みを待たないよう優先先読み
+      preloadImages(charImageSrcs(def, ["evil", "evilChibi", "chibi"]), true);
+      preloadVoiceKinds(HIDDEN_CHAR_ID, ["evil-start", "start"], true);
+      if (selectSeq !== seqAtReveal) {
+        // 読み込み中に別キャラを選んでいたら、選択は上書きせずカードだけ出す
+        updateCharCards(selectedChar);
+        return;
+      }
+      playSelectVoice(selectChar(HIDDEN_CHAR_ID, true));
+    }
+    var img = new Image();
+    img.decoding = "async";
+    img.fetchPriority = "high";
+    preloadedImgs[def.normal] = img; // デコード済み絵を保持して再読み込みを防ぐ
+    img.onload = function () {
+      if (img.decode) img.decode().then(showHiddenChar, showHiddenChar);
+      else showHiddenChar();
+    };
+    img.onerror = showHiddenChar;
+    img.src = def.normal;
+    setTimeout(showHiddenChar, 3000); // 詰まっても出現を止めない
   }
   /* キャラ選択画面を離れたら隠しキャラを消し、進捗もリセットする。
      幸子を選択したまま難易度へ進んだ場合は、その回の選択だけは残して
@@ -942,6 +978,7 @@
     hiddenUnlock.normal = [];
     hiddenUnlock.evil = [];
     hiddenUnlock.unlocked = false;
+    preloadPaused = false;
     var entry = charCardEntry(HIDDEN_CHAR_ID);
     if (entry) entry.card.style.display = "none";
     // 出現バナーが次の画面に残らないように消す
