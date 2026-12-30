@@ -294,9 +294,21 @@
     if (audioCtx.state === "suspended") audioCtx.resume();
    } catch (err) {}
   }
+  // 音を鳴らせる状態なら開始時刻を、そうでなければ null を返す
+  function audioTime(delay) {
+    return (!soundOn || !audioCtx) ? null : audioCtx.currentTime + (delay || 0);
+  }
+  // vol から無音へ指数減衰するゲインを作って master に繋ぐ（打撃音用）
+  function decayGain(vol, t, dur) {
+    var g = audioCtx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(masterGain);
+    return g;
+  }
   function tone(freq, dur, type, vol, delay) {
-    if (!soundOn || !audioCtx) return;
-    var t = audioCtx.currentTime + (delay || 0);
+    var t = audioTime(delay);
+    if (t === null) return;
     var o = audioCtx.createOscillator();
     var g = audioCtx.createGain();
     o.type = type || "sine";
@@ -347,8 +359,8 @@
   /* 必殺技用: キャッチ音(高音サインのピロッ)と混ざらないよう、
      ノイズ・打撃・低音中心の音色にする */
   function noiseHit(dur, vol, delay, filterType, freq, q) {
-    if (!soundOn || !audioCtx) return;
-    var t = audioCtx.currentTime + (delay || 0);
+    var t = audioTime(delay);
+    if (t === null) return;
     var len = Math.max(1, Math.floor(audioCtx.sampleRate * dur));
     var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
     var d = buf.getChannelData(0);
@@ -356,24 +368,19 @@
     var src = audioCtx.createBufferSource(); src.buffer = buf;
     var f = audioCtx.createBiquadFilter();
     f.type = filterType || "bandpass"; f.frequency.value = freq || 1800; f.Q.value = q || 0.8;
-    var g = audioCtx.createGain();
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f); f.connect(g); g.connect(masterGain);
+    src.connect(f); f.connect(decayGain(vol, t, dur));
     src.start(t); src.stop(t + dur + 0.02);
   }
   /* 太鼓: ピッチが急降下する低音打撃 */
   function drumHit(vol, delay, hi, lo, dur) {
-    if (!soundOn || !audioCtx) return;
-    var t = audioCtx.currentTime + (delay || 0);
+    var t = audioTime(delay);
+    if (t === null) return;
     dur = dur || 0.16;
-    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    var o = audioCtx.createOscillator();
     o.type = "sine";
     o.frequency.setValueAtTime(hi || 190, t);
     o.frequency.exponentialRampToValueAtTime(lo || 58, t + dur);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(masterGain);
+    o.connect(decayGain(vol, t, dur));
     o.start(t); o.stop(t + dur + 0.02);
   }
   /* 必殺ゲージ満タン: キャラ声が主役、合成音は控えめな補助のキラッだけ */
