@@ -15,27 +15,47 @@
     return parent;
   }
   function vibrate(pattern) { if (navigator.vibrate) navigator.vibrate(pattern); }
-  // CSSアニメーションを最初から再生し直す
-  function restartClass(el, cls) {
-    el.classList.remove(cls);
-    void el.offsetWidth;
-    el.classList.add(cls);
+  /* 画像差し替えは変わる時だけ。同じURLでも src 再代入は
+     再読み込み・再デコードの引き金になり得るため。 */
+  function setImgSrc(img, src) {
+    if (img.getAttribute("src") !== src) img.src = src;
+  }
+  /* プールへ戻す（上限を超えた分は破棄）。粒子・紙吹雪・アイテム共用。 */
+  function releasePooled(el, pool, cap) {
+    if (pool.length < cap) pool.push(el); else el.remove();
   }
   /* バナー表示（殺意・フィーバー共用）: 文字を出して ms 後に消す。
-     連続表示時は前のタイマーを止めて出し直す。 */
+     連続表示時は前のタイマーを止めて出し直す。
+     class付け替え＋offsetWidth読み（強制レイアウト）はタップ直後の
+     DOM書き込みと重なって変身演出を遅らせるため、WAAPIで再生する。 */
   function makeBanner(el) {
-    var timer = null;
+    var timer = null, anim = null;
+    function hide() {
+      if (anim) { anim.cancel(); anim = null; }
+      el.style.opacity = "";
+      if (timer) { clearTimeout(timer); timer = null; }
+    }
     return {
       show: function (text, ms) {
         el.textContent = text;
-        restartClass(el, "show");
         if (timer) clearTimeout(timer);
-        timer = setTimeout(function () { el.classList.remove("show"); }, ms);
+        if (anim) anim.cancel();
+        if (reducedMotion || !el.animate) {
+          el.style.opacity = "1";
+          anim = null;
+        } else {
+          el.style.opacity = "";
+          anim = el.animate([
+            { opacity: 0, transform: "translate(-50%, -50%) scale(0.4) rotate(-5deg)" },
+            { opacity: 1, transform: "translate(-50%, -50%) scale(1.12) rotate(1.5deg)", offset: 0.14 },
+            { opacity: 1, transform: "translate(-50%, -50%) scale(1) rotate(-1deg)", offset: 0.26 },
+            { opacity: 1, transform: "translate(-50%, -54%) scale(1.02) rotate(-1deg)", offset: 0.78 },
+            { opacity: 0, transform: "translate(-50%, -70%) scale(1.04) rotate(-1deg)" }
+          ], { duration: ms, easing: "ease-out", fill: "forwards" });
+        }
+        timer = setTimeout(hide, ms);
       },
-      hide: function () {
-        el.classList.remove("show");
-        if (timer) { clearTimeout(timer); timer = null; }
-      }
+      hide: hide
     };
   }
   /* 次の描画が終わってから実行する。タップ直後の重い処理
@@ -89,23 +109,29 @@
       setTimeout(pumpPreloadQueue, 40);
     }
     img.onload = function () {
+      // decode() が返ってこない環境でもキューを止めない（読み込み済みなら
+      // ブラウザキャッシュには入っているので次へ進んでよい）
+      setTimeout(next, 250);
       if (img.decode) img.decode().then(next, next);
       else next();
     };
     img.onerror = next;
     img.src = src;
-    setTimeout(next, 3000); // 読み込みが詰まってもキューを止めない
+    setTimeout(next, 1500); // 読み込みが詰まってもキューを止めない
   }
-  function preloadImages(srcs) {
-    var added = false;
+  function preloadImages(srcs, priority) {
+    var fresh = [];
     srcs.forEach(function (src) {
       if (!src || preloadedImgs[src] || preloadQueued[src]) return;
       preloadQueued[src] = true;
-      preloadQueue.push(src);
-      added = true;
+      fresh.push(src);
     });
-    // アイドル待ちだと開始が遅れ選択画面に間に合わないため、短い遅延で開始
-    if (added) setTimeout(pumpPreloadQueue, 120);
+    if (!fresh.length) return;
+    // 優先分（選択中キャラの殺意絵など次タップで要るもの）はキューの先頭へ。
+    // 通常分もアイドル待ちだと選択画面に間に合わないため短い遅延で開始する。
+    if (priority) preloadQueue = fresh.concat(preloadQueue);
+    else preloadQueue = preloadQueue.concat(fresh);
+    setTimeout(pumpPreloadQueue, priority ? 0 : 60);
   }
   // エフェクト用要素をステージに置く／アニメーション終了で消す
   function fxEl(className, x, y) {
@@ -345,8 +371,7 @@
   function sndSpecialReady() {
     if (!soundOn) return;
     playWhenRunning(function () {
-      tone(1567.98, 0.35, "sine", 0.05, 0);
-      tone(2093, 0.45, "sine", 0.04, 0.07);
+      tones([[1567.98, 0.35, "sine", 0.05, 0], [2093, 0.45, "sine", 0.04, 0.07]]);
     });
   }
   /* 必殺技発動: キャラの叫びが主役、合成音は小さな衝撃だけ */
@@ -436,17 +461,19 @@
       pumpVoicePreloadQueue();
     }, 70);
   }
-  function preloadVoiceKinds(charId, kinds) {
+  function preloadVoiceKinds(charId, kinds, priority) {
     if (!CHARACTERS[charId]) return;
-    var added = false;
+    var fresh = [];
     kinds.forEach(function (kind) {
       var key = charId + ":" + kind;
       if (voicePreloadQueued[key]) return;
       voicePreloadQueued[key] = true;
-      voicePreloadQueue.push({ charId: charId, kind: kind });
-      added = true;
+      fresh.push({ charId: charId, kind: kind });
     });
-    if (added) setTimeout(pumpVoicePreloadQueue, 200);
+    if (!fresh.length) return;
+    if (priority) voicePreloadQueue = fresh.concat(voicePreloadQueue);
+    else voicePreloadQueue = voicePreloadQueue.concat(fresh);
+    setTimeout(pumpVoicePreloadQueue, priority ? 0 : 80);
   }
   function preloadVoices(charId) { preloadVoiceKinds(charId, VOICE_KINDS); }
   function playVoice(kind) {
@@ -528,8 +555,8 @@
     return kinds.map(function (kind) { return def[kind]; }).filter(Boolean);
   }
   // 通常キャラ全員の指定種別の絵を先読みする（隠しキャラは出現まで読まない）
-  function preloadBaseCharImages(kind) {
-    preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id][kind]; }));
+  function preloadBaseCharImages(kind, priority) {
+    preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id][kind]; }), priority);
   }
   /* 殺意フォーム名の表示用HTML: 「殺意の波動に目覚めた」で改行して
      次の行にキャラ名（名前は固定文字列のみなのでそのまま埋め込む） */
@@ -589,7 +616,7 @@
     if (!def[kind]) kind = "normal";
     // 邪悪フォーム: 選択・リザルトは邪悪版の絵、プレイ中は専用の邪悪ちび絵＋オーラ演出
     var src = evil ? (kind === "chibi" ? def.evilChibi : def.evil) : def[kind];
-    if (girlImg.getAttribute("src") !== src) girlImg.src = src;
+    setImgSrc(girlImg, src);
     girlImg.alt = evil ? (kind === "chibi" ? def.altEvilChibi : def.altEvil) :
       kind === "chibi" ? def.altChibi :
       kind === "guts" ? def.altGuts :
@@ -610,12 +637,17 @@
     }
   }
   /* 変身演出: 赤黒いフラッシュ＋バナー＋赤い粒子＋低い音 */
-  function transformFx() {
+  function transformFx(seq) {
+    // 即時: バナーとフラッシュだけ。粒子・音・振動まで同じフレームで
+    // やると最初の描画が遅れるので、描画後に回す（見た目はほぼ同時）。
     evilBannerCtl.show("殺意の波動に目覚めた！", 1750);
     evilFlash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 650, easing: "ease-out" });
-    sndEvil();
-    vibrate([40, 30, 90]);
-    if (!reducedMotion) {
+    afterPaint(function () {
+      if (seq && seq !== selectSeq) return; // すぐ戻したら鳴らさない・散らさない
+      if (!evil) return;
+      sndEvil();
+      vibrate([40, 30, 90]);
+      if (!reducedMotion) {
       // プレビュー中心は選択画面表示時に計測済みのキャッシュを使う。
       // タップ直後に getBoundingClientRect を読むと、直前のDOM書き込みと
       // 重なって強制レイアウトになり演出が遅れる。
@@ -633,16 +665,15 @@
           ["#dc2626", "#7f1d1d", "#111827", "#fca5a5"],
           { sizeSpread: 13, distBase: 50, distSpread: 90, lift: 40, durBase: 620, durSpread: 340 });
       }
-    }
+      }
+    });
   }
   function updateCharCards(id) {
     charCards.forEach(function (entry) {
       var card = entry.card;
       var on = entry.id === id;
       var def = CHARACTERS[entry.id];
-      // 変わっていないものは書き込まない。特に img.src の再代入は
-      // 同じURLでも再読み込み・再デコードの引き金になり得るため、
-      // 実際に絵が変わるカードだけ差し替える。
+      // 変わっていないものは書き込まない（絵は setImgSrc が判定する）。
       var pressed = on ? "true" : "false";
       if (card.getAttribute("aria-pressed") !== pressed) {
         card.setAttribute("aria-pressed", pressed);
@@ -650,7 +681,7 @@
       card.classList.toggle("evil", on && evil);
       if (!isHiddenLocked(entry.id)) {
         var src = on && evil ? def.evil : def.normal;
-        if (entry.img.getAttribute("src") !== src) entry.img.src = src;
+        setImgSrc(entry.img, src);
       }
       var nameHtml = on && evil ? "殺意<br>" + charNameHTML(def) : charNameHTML(def);
       if (entry._nameHtml !== nameHtml) {
@@ -685,12 +716,13 @@
   }
   var previewPopAnim = null;
   function popPreview() {
+    // 開始時の透明度が低いと変身絵が出るまで遅く感じるため、ほぼ不透明から
     previewPopAnim = popAnim(previewInner, previewPopAnim, [
-      { transform: "translateY(16px) scale(0.93, 0.96)", opacity: 0.35 },
+      { transform: "translateY(10px) scale(0.97, 0.98)", opacity: 0.85 },
       { transform: "translateY(-8px) scale(0.985, 1.025)", opacity: 1, offset: 0.45 },
       { transform: "translateY(2px) scale(1.012, 0.99)", offset: 0.72 },
       { transform: "translateY(0) scale(1, 1)", opacity: 1 }
-    ], 420);
+    ], 340);
   }
   var lastSkillBarKey = "";
   function updateSkillBar(id) {
@@ -711,7 +743,7 @@
   function updatePreviewImage(id) {
     var def = CHARACTERS[id];
     var previewSrc = evil ? def.evil : def.normal;
-    if (previewImg.getAttribute("src") !== previewSrc) previewImg.src = previewSrc;
+    setImgSrc(previewImg, previewSrc);
     previewImg.alt = evil ? def.altEvil : def.altNormal;
     previewName.innerHTML = evil ? evilNameHTML(def) : charNameHTML(def);
   }
@@ -719,10 +751,10 @@
     var def = CHARACTERS[id];
     titleCharImgs.forEach(function (entry) {
       var src = entry.id === id && evil ? CHARACTERS[entry.id].evilChibi : CHARACTERS[entry.id].chibi;
-      if (entry.img.getAttribute("src") !== src) entry.img.src = src;
+      setImgSrc(entry.img, src);
     });
     var diffSrc = evil ? def.evilChibi : def.chibi;
-    if (diffCharImg.getAttribute("src") !== diffSrc) diffCharImg.src = diffSrc;
+    setImgSrc(diffCharImg, diffSrc);
     diffCharName.innerHTML = previewName.innerHTML;
     diffSkillText.textContent =
       (evil ? "殺意スキル：" : "スキル：") + (evil ? def.evilSkillName : def.skillName) +
@@ -760,8 +792,10 @@
         invalidateMetrics();
         setTimeout(invalidateMetrics, 500); // 幅トランジション後
       }
-      preloadImages(charImageSrcs(CHARACTERS[id],
-        ["chibi", "evil", "evilChibi", "guts", "down"]));
+      // 次タップの殺意変身で要る絵・奇声を最優先で先読みしておく
+      preloadImages(charImageSrcs(CHARACTERS[id], ["evil", "evilChibi"]), true);
+      preloadVoiceKinds(id, ["evil-start", "start"], true);
+      preloadImages(charImageSrcs(CHARACTERS[id], ["chibi", "guts", "down"]));
       // 難易度ボイスは次の画面ですぐ使うので全種別より先に（殺意分も）
       preloadVoiceKinds(id, DIFF_VOICE_KINDS);
       preloadVoices(id);
@@ -800,6 +834,10 @@
         { sizeSpread: 13, distBase: 50, distSpread: 100, lift: 50, durBase: 700, durSpread: 400 });
     });
     spawnConfettiN(14);
+    // 出現直後の殺意変身で絵・奇声の読み込みを待たないよう優先先読み
+    preloadImages(charImageSrcs(CHARACTERS[HIDDEN_CHAR_ID],
+      ["evil", "evilChibi", "chibi"]), true);
+    preloadVoiceKinds(HIDDEN_CHAR_ID, ["evil-start", "start"], true);
     playSelectVoice(selectChar(HIDDEN_CHAR_ID, true));
   }
   /* キャラ選択画面を離れたら隠しキャラを消し、進捗もリセットする。
@@ -825,16 +863,18 @@
     });
   }
   function chooseChar(id) {
-    ensureAudio();
     var seq;
     // 選択中のキャラをもう一度タップ → 殺意の波動に目覚める（もう一度で戻る）
+    // 見た目の更新を先に済ませ、AudioContext の生成・再開はその後
+    // （同じタップ処理内なので音の許可はそのまま効く）
     if (id === selectedChar) {
       evil = !evil;
       seq = selectChar(id, true);
-      if (evil) transformFx();
+      if (evil) transformFx(seq);
     } else {
       seq = selectChar(id, true);
     }
+    ensureAudio();
     if (recordCharSelect(id)) { revealHiddenChar(); return; }
     // 選択した瞬間にそのキャラの声でしゃべる（start音声）。
     // 演出の描画後に再生し、連続タップ時は最新選択分だけ鳴らす。
@@ -1087,8 +1127,7 @@
         entryStatus.textContent = "登録したよ！";
         entryStatus.className = "entryStatus ok";
         ensureAudio();
-        tone(1318.51, 0.22, "triangle", 0.2);
-        tone(1760, 0.3, "triangle", 0.16, 0.09);
+        tones([[1318.51, 0.22, "triangle", 0.2], [1760, 0.3, "triangle", 0.16, 0.09]]);
       } else {
         myEntryId = insertedId;
       }
@@ -1297,7 +1336,7 @@
         anim.onfinish = function () {
           activeParticles--;
           el.style.display = "none";
-          if (particlePool.length < PARTICLE_CAP) particlePool.push(el); else el.remove();
+          releasePooled(el, particlePool, PARTICLE_CAP);
         };
       })(p);
     }
@@ -1318,7 +1357,7 @@
     ], { duration: 880, easing: "ease-out" });
     anim.onfinish = function () {
       el.style.display = "none";
-      if (floatPool.length < 12) floatPool.push(el); else el.remove();
+      releasePooled(el, floatPool, 12);
     };
   }
   /* 座頭市の雲斬り: 白い斬撃ラインが雲を斜めに切り裂く（殺意版は赤い二重斬り） */
@@ -1336,27 +1375,38 @@
       ], { duration: slash.dur, easing: "ease-out", delay: slash.delay });
     });
   }
+  /* 広がるリング演出の共通ループ。class名・キーフレーム・長さは
+     リング番号 i ごとに呼び出し側が決める。 */
+  function ringFx(x, y, count, classFor, keyframesFor, durationFor, delayStep) {
+    if (reducedMotion) return;
+    for (var r = 0; r < count; r++) {
+      animateRemove(fxEl(classFor(r), x, y), keyframesFor(r),
+        { duration: durationFor(r), easing: "cubic-bezier(.17,.67,.35,1)", delay: r * (delayStep || 0) });
+    }
+  }
   /* 滅殺ハートの爆発リング */
   function explosionFx(x, y) {
     burst(x, y, 26, EVIL_PARTICLE_COLORS);
-    if (reducedMotion) return;
-    animateRemove(fxEl("explosionRing", x, y), [
-      { transform: "translate(-50%,-50%) scale(0.18)", opacity: 1 },
-      { transform: "translate(-50%,-50%) scale(1)", opacity: 0.95, offset: 0.45 },
-      { transform: "translate(-50%,-50%) scale(1.18)", opacity: 0 }
-    ], { duration: 460, easing: "cubic-bezier(.17,.67,.35,1)" });
+    ringFx(x, y, 1,
+      function () { return "explosionRing"; },
+      function () { return [
+        { transform: "translate(-50%,-50%) scale(0.18)", opacity: 1 },
+        { transform: "translate(-50%,-50%) scale(1)", opacity: 0.95, offset: 0.45 },
+        { transform: "translate(-50%,-50%) scale(1.18)", opacity: 0 }
+      ]; },
+      function () { return 460; });
   }
   /* 幸子専用の派手演出: 紅白金のリング＋放射粒子。
      filter/blurは使わず transform/opacity のみで軽く。 */
   var SACHIKO_COLORS = ["#dc2626", "#f59e0b", "#ffffff", "#f472b6", "#fde047"];
   function sachikoRings(x, y, count, maxScale) {
-    if (reducedMotion) return;
-    for (var r = 0; r < count; r++) {
-      animateRemove(fxEl("sachikoRing" + (r % 2 ? " gold" : ""), x, y), [
+    ringFx(x, y, count,
+      function (r) { return "sachikoRing" + (r % 2 ? " gold" : ""); },
+      function (r) { return [
         { transform: "translate(-50%,-50%) scale(0.25) rotate(0deg)", opacity: 1 },
         { transform: "translate(-50%,-50%) scale(" + maxScale + ") rotate(" + (r % 2 ? -24 : 24) + "deg)", opacity: 0 }
-      ], { duration: 760 + r * 130, easing: "cubic-bezier(.17,.67,.35,1)", delay: r * 110 });
-    }
+      ]; },
+      function (r) { return 760 + r * 130; }, 110);
   }
   function sachikoFlash() {
     evilFlash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: "ease-out" });
@@ -1365,13 +1415,13 @@
   /* 破壊の筋肉の波動リング（キャラから画面いっぱいに広がる） */
   function muscleWaveFx(x, y) {
     burst(x, y, 22, EVIL_PARTICLE_COLORS);
-    if (reducedMotion) return;
-    for (var r = 0; r < 2; r++) {
-      animateRemove(fxEl("muscleWaveRing", x, y), [
+    ringFx(x, y, 2,
+      function () { return "muscleWaveRing"; },
+      function () { return [
         { transform: "translate(-50%,-50%) scale(0.4)", opacity: 1 },
         { transform: "translate(-50%,-50%) scale(5.2)", opacity: 0 }
-      ], { duration: 780, easing: "cubic-bezier(.17,.67,.35,1)", delay: r * 140 });
-    }
+      ]; },
+      function () { return 780; }, 140);
   }
   /* 画面を揺らす（破壊の筋肉・滅殺の巻き込み時） */
   function shakeStage(strength) {
@@ -1635,8 +1685,7 @@
     r3.vx = r3.flingVx * 0.6;
     if (Math.abs(r3.flingVy) > 130) {
       burst(girlX, Math.max(70, r3.shadowTop - girlH() * 0.55), 14);
-      tone(1318.51, 0.2, "triangle", 0.12);
-      tone(1760, 0.24, "triangle", 0.09, 0.07);
+      tones([[1318.51, 0.2, "triangle", 0.12], [1760, 0.24, "triangle", 0.09, 0.07]]);
     }
   }
   resultDrag.addEventListener("pointerup", endResultDrag);
@@ -1730,7 +1779,7 @@
       activeConfetti--;
       p.style.display = "none";
       p.style.borderRadius = "";
-      if (confettiPool.length < 42) confettiPool.push(p); else p.remove();
+      releasePooled(p, confettiPool, 42);
     };
   }
   function spawnConfettiN(n) {
@@ -1808,7 +1857,7 @@
     it.el.classList.remove("returningItem");
     it.el.style.display = "none";
     var pool = itemPool[it.type] || (itemPool[it.type] = []);
-    if (pool.length < 10) pool.push(it.el); else it.el.remove();
+    releasePooled(it.el, pool, 10);
   }
   // 画面と items 配列の両方から取り除く
   function detachItem(it) {
@@ -2300,7 +2349,7 @@
       // 殺意変身の粒子位置を事前に測っておく（タップ時に測らない）
       afterPaint(cachePreviewCenter);
       // 選択で必要になる絵・声の先読みを優先キューへ（1件ずつ処理）
-      preloadBaseCharImages("evil");
+      preloadBaseCharImages("evil", true);
       BASE_CHAR_ORDER.forEach(function (id) {
         preloadVoiceKinds(id, ["start", "evil-start"]);
       });
@@ -2362,8 +2411,7 @@
   titleOverlay.addEventListener("click", function () {
     if (state !== "ready" || menuScreen !== "title") return;
     ensureAudio();
-    tone(880, 0.18, "sine", 0.16);
-    tone(1318.51, 0.24, "sine", 0.14, 0.07);
+    tones([[880, 0.18, "sine", 0.16], [1318.51, 0.24, "sine", 0.14, 0.07]]);
     showMenu("char");
   });
   onTap($("backToTitleBtn"), function () {
@@ -2659,7 +2707,8 @@
      キャラ選択で差し替える立ち絵・殺意絵と選択ボイスを先に済ませ、
      タップ時に未読み込み・未デコードを待たないようにする。
      隠しキャラの絵・声は出現まで読み込まない。 */
-  ["normal", "evil", "evilChibi"].forEach(preloadBaseCharImages);
+  // 通常立ち絵はカード側で読み込み中なので、殺意絵を先に済ませる
+  ["evil", "evilChibi", "normal"].forEach(function (kind) { preloadBaseCharImages(kind); });
   preloadImages(charImageSrcs(charDef(), ["chibi", "guts", "down"]));
   BASE_CHAR_ORDER.forEach(function (id) {
     preloadVoiceKinds(id, ["start", "evil-start"]);
