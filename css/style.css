@@ -1731,30 +1731,30 @@ body {
 #stage[data-char="sachiko"] .girlDepth.d2 { background: #7f1d1d; }
 #stage[data-char="sachiko"] #girl { width: clamp(160px, 44%, 224px); }
 #stage[data-char="sachiko"][data-state="ended"] #girl { width: clamp(112px, 31%, 144px); }
-/* 幸子の通常／殺意絵は巨大衣装が画面端まで達する一枚絵。
-   背景ごと全面に敷き（cover）、内側に四角い絵の境界を作らない。
-   プレビューは枠いっぱい、カード・難易度サムネは角丸ポスター表示。 */
+/* 幸子だけプレビュー枠そのものを外す（枠線・背景・影なし）。
+   通常／殺意絵とも切り取らず（contain）、絵全体をそのまま見せる。
+   カード・難易度サムネも同様に切らない。 */
+#stage[data-char="sachiko"] #charPreview,
+#stage[data-char="sachiko"].evil #charPreview {
+  border: none; background: none; box-shadow: none; overflow: visible;
+}
+#stage[data-char="sachiko"] #previewAura { display: none; }
 #stage[data-char="sachiko"] #previewInner { inset: 0; }
 #stage[data-char="sachiko"] .previewImgLayer,
 .charCard[data-char="sachiko"] img,
 #stage[data-char="sachiko"] #diffCharImg {
-  object-fit: cover; object-position: 50% 20%;
+  object-fit: contain; object-position: 50% 50%;
   filter: none;
 }
-#stage[data-char="sachiko"] .previewImgLayer { animation: none; transform: scale(1.04); }
-/* 全面絵の上でも「殺意の波動」が読めるよう文字を前面へ */
-#stage[data-char="sachiko"].evil #previewEvilText { z-index: 3; }
+#stage[data-char="sachiko"] .previewImgLayer { animation: none; transform: none; }
 .charCard[data-char="sachiko"] {
   overflow: hidden; z-index: 3; padding: 0;
   border-color: rgba(245,158,11,0.9); background: #7f1d1d;
   box-shadow: 0 10px 22px rgba(127,29,29,0.45);
 }
-.charCard[data-char="sachiko"] img {
-  width: 100%; height: 100%; margin: 0;
-}
+.charCard[data-char="sachiko"] img { object-position: 50% 0; }
 .charCard[data-char="sachiko"] .cardEvilImg {
-  left: 0; right: 0; top: 0; bottom: 0;
-  width: 100%; height: 100%;
+  inset: 0; width: 100%; height: 100%;
 }
 .charCard[data-char="sachiko"][aria-pressed="false"] img {
   opacity: 0.82; transform: none;
