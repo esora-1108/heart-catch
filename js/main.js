@@ -534,7 +534,9 @@
   var selectedChar = "lavender";
   var evil = false; // 殺意の波動に目覚めた（邪悪）フォームかどうか
   /* 隠しキャラ（hidden: true）: キャラ選択画面で通常キャラ全員を選択し、
-     殺意フォームも全員分やると出現する。進捗は保存しない（メモリ上のみ）うえ、
+     殺意フォームも全員分やると出現する。入った時点で選択されている
+     通常キャラ（初期はラベンダーの子）は通常選択済みとして数える。
+     進捗は保存しない（メモリ上のみ）うえ、
      キャラ選択画面を離れた時点（タイトルへ戻る／難易度へ進む等）で
      出現状態と進捗をリセットするので、次に選択画面へ来たら毎回全員分やり直す。
      旧バージョンが保存したキーが残っていれば削除しておく。 */
@@ -557,6 +559,12 @@
   // 通常キャラ全員の指定種別の絵を先読みする（隠しキャラは出現まで読まない）
   function preloadBaseCharImages(kind, priority) {
     preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id][kind]; }), priority);
+  }
+  // 通常キャラ全員の選択ボイス（通常・殺意）を先読みする
+  function preloadBaseSelectVoices() {
+    BASE_CHAR_ORDER.forEach(function (id) {
+      preloadVoiceKinds(id, ["start", "evil-start"]);
+    });
   }
   /* 殺意フォーム名の表示用HTML: 「殺意の波動に目覚めた」で改行して
      次の行にキャラ名（名前は固定文字列のみなのでそのまま埋め込む） */
@@ -609,6 +617,9 @@
     charRow.appendChild(card);
     charCards.push({ id: id, card: card, img: img, name: name });
   });
+  function charCardEntry(id) {
+    return charCards.filter(function (e) { return e.id === id; })[0];
+  }
   // kind: "normal" (select/result) | "chibi" (playing)
   //       | "guts" / "down" (result pose by score。専用絵が無いキャラは通常ポーズ)
   function setSprite(kind) {
@@ -775,7 +786,7 @@
     updateCharCards(id);
     updateSkillBar(id);
     if (pop) {
-      var entry = charCards.filter(function (e) { return e.id === id; })[0];
+      var entry = charCardEntry(id);
       if (entry) popCard(entry);
       popPreview();
     }
@@ -812,16 +823,15 @@
   }
   function revealHiddenChar() {
     hiddenUnlock.unlocked = true;
-    charCards.forEach(function (entry) {
-      if (entry.id === HIDDEN_CHAR_ID) {
-        entry.card.style.display = "";
-        // 出現まで src を入れていないので、ここで初めて読み込む
-        if (!entry.img.getAttribute("src")) {
-          entry.img.src = CHARACTERS[HIDDEN_CHAR_ID].normal;
-        }
-        popCard(entry);
+    var entry = charCardEntry(HIDDEN_CHAR_ID);
+    if (entry) {
+      entry.card.style.display = "";
+      // 出現まで src を入れていないので、ここで初めて読み込む
+      if (!entry.img.getAttribute("src")) {
+        entry.img.src = CHARACTERS[HIDDEN_CHAR_ID].normal;
       }
-    });
+      popCard(entry);
+    }
     evilBannerCtl.show("隠しキャラ「" + CHARACTERS[HIDDEN_CHAR_ID].name + "」出現！", 2400);
     sachikoFlash();
     sndFever();
@@ -848,34 +858,35 @@
     hiddenUnlock.normal = [];
     hiddenUnlock.evil = [];
     hiddenUnlock.unlocked = false;
-    charCards.forEach(function (entry) {
-      if (entry.id === HIDDEN_CHAR_ID) entry.card.style.display = "none";
-    });
+    var entry = charCardEntry(HIDDEN_CHAR_ID);
+    if (entry) entry.card.style.display = "none";
     // 出現バナーが次の画面に残らないように消す
     evilBannerCtl.hide();
   }
-  function recordCharSelect(id) {
+  function recordCharSelect(id, isEvil) {
     if (hiddenUnlock.unlocked || BASE_CHAR_ORDER.indexOf(id) < 0) return false;
-    var list = evil ? hiddenUnlock.evil : hiddenUnlock.normal;
+    var list = isEvil ? hiddenUnlock.evil : hiddenUnlock.normal;
     if (list.indexOf(id) < 0) list.push(id);
     return BASE_CHAR_ORDER.every(function (cid) {
       return hiddenUnlock.normal.indexOf(cid) >= 0 && hiddenUnlock.evil.indexOf(cid) >= 0;
     });
   }
+  /* 選択画面に入った時点で選択されている通常キャラ（初期はラベンダーの子）は、
+     タップし直さなくても通常選択済みとして数える。殺意フォームで入った場合は
+     通常選択には数えない。 */
+  function recordInitialCharSelect() {
+    if (!evil && recordCharSelect(selectedChar, false)) revealHiddenChar();
+  }
   function chooseChar(id) {
-    var seq;
-    // 選択中のキャラをもう一度タップ → 殺意の波動に目覚める（もう一度で戻る）
+    // 選択中のキャラをもう一度タップ → 殺意の波動に目覚める（もう一度で戻る）。
+    // 別キャラを選んだ場合は selectChar 側で殺意フォームが解除される。
     // 見た目の更新を先に済ませ、AudioContext の生成・再開はその後
     // （同じタップ処理内なので音の許可はそのまま効く）
-    if (id === selectedChar) {
-      evil = !evil;
-      seq = selectChar(id, true);
-      if (evil) transformFx(seq);
-    } else {
-      seq = selectChar(id, true);
-    }
+    if (id === selectedChar) evil = !evil;
+    var seq = selectChar(id, true);
+    if (evil) transformFx(seq);
     ensureAudio();
-    if (recordCharSelect(id)) { revealHiddenChar(); return; }
+    if (recordCharSelect(id, evil)) { revealHiddenChar(); return; }
     // 選択した瞬間にそのキャラの声でしゃべる（start音声）。
     // 演出の描画後に再生し、連続タップ時は最新選択分だけ鳴らす。
     // 音オフ時は playVoice 側で鳴らさない。
@@ -2328,6 +2339,9 @@
   }
   /* ---------- 画面遷移: タイトル → キャラ選択 → 難易度選択 → ゲーム ---------- */
   var menuScreen = "title"; // title | char | diff（state が ready の間だけ意味を持つ）
+  var MENU_OVERLAYS = [
+    ["title", titleOverlay], ["char", charOverlay], ["diff", diffOverlay]
+  ];
   function showMenu(name) {
     // キャラ選択画面を離れたら隠しキャラの出現状態と進捗をリセット
     if (menuScreen === "char" && name !== "char") resetHiddenUnlock();
@@ -2339,10 +2353,11 @@
       selectChar(BASE_CHAR_ORDER[0], false);
     }
     menuScreen = name;
-    titleOverlay.classList.toggle("hidden", name !== "title");
-    charOverlay.classList.toggle("hidden", name !== "char");
-    diffOverlay.classList.toggle("hidden", name !== "diff");
+    MENU_OVERLAYS.forEach(function (pair) {
+      pair[1].classList.toggle("hidden", name !== pair[0]);
+    });
     if (name === "char") {
+      recordInitialCharSelect();
       updatePreviewImage(selectedChar);
       updateCharCards(selectedChar);
       updateSkillBar(selectedChar);
@@ -2350,9 +2365,7 @@
       afterPaint(cachePreviewCenter);
       // 選択で必要になる絵・声の先読みを優先キューへ（1件ずつ処理）
       preloadBaseCharImages("evil", true);
-      BASE_CHAR_ORDER.forEach(function (id) {
-        preloadVoiceKinds(id, ["start", "evil-start"]);
-      });
+      preloadBaseSelectVoices();
     }
     if (name === "diff") {
       preloadVoiceKinds(selectedChar, DIFF_VOICE_KINDS);
@@ -2710,9 +2723,7 @@
   // 通常立ち絵はカード側で読み込み中なので、殺意絵を先に済ませる
   ["evil", "evilChibi", "normal"].forEach(function (kind) { preloadBaseCharImages(kind); });
   preloadImages(charImageSrcs(charDef(), ["chibi", "guts", "down"]));
-  BASE_CHAR_ORDER.forEach(function (id) {
-    preloadVoiceKinds(id, ["start", "evil-start"]);
-  });
+  preloadBaseSelectVoices();
   preloadVoices(selectedChar);
   requestAnimationFrame(frame);
 })();
