@@ -37,6 +37,28 @@
     img.src = src;
     if (img.decode) img.decode().catch(function () {});
   }
+  /* src を差し替えた直後は、新しい絵が届くまで前の絵が表示され続ける
+     ことがある（名前は新キャラ・絵は前キャラ、という不一致になる）。
+     未読み込みの間は隠し、読み込めたら表示する。stillWanted が
+     false になった場合（表示条件が変わった場合）は戻さない。 */
+  function hideUntilLoaded(img, stillWanted) {
+    var src = img.getAttribute("src");
+    if (!src || (img.complete && img.naturalWidth > 0)) {
+      img.style.visibility = "";
+      return;
+    }
+    img.style.visibility = "hidden";
+    if (img._pendingSrc === src) return;
+    img._pendingSrc = src;
+    function show() {
+      if (img._pendingSrc === src) img._pendingSrc = null;
+      if (img.getAttribute("src") === src && (!stillWanted || stillWanted())) {
+        img.style.visibility = "";
+      }
+    }
+    img.addEventListener("load", show, { once: true });
+    img.addEventListener("error", show, { once: true });
+  }
   /* プールへ戻す（上限を超えた分は破棄）。粒子・紙吹雪・アイテム共用。 */
   function releasePooled(el, pool, cap) {
     if (pool.length < cap) pool.push(el); else el.remove();
@@ -149,8 +171,7 @@
   var preloadQueued = {};
   var preloadRunning = false;
   var lastCharTapAt = 0; // キャラ選択タップ直後は先読みを止めて切替描画を優先
-  var preloadPaused = false; // 隠しキャラ出現絵の読み込み中は先読みを止める
-  // 画像・ボイス両キューの共通停止判定（タップ直後／出現絵読み込み中／プレイ中）。
+  // 画像・ボイス両キューの共通停止判定（タップ直後／プレイ中）。
   // プレイ中に画像デコードやmp3読み込みが走ると、その瞬間だけ動きが止まるため、
   // 先読みはメニュー画面の間だけ進める（必要な声・ちび絵は難易度画面で優先先読み）。
   // state は後方で宣言されるが、キューが動くのはスクリプト実行後なので参照できる。
@@ -159,7 +180,7 @@
       setTimeout(pump, 600);
       return true;
     }
-    if (!preloadPaused && Date.now() - lastCharTapAt >= 350) return false;
+    if (Date.now() - lastCharTapAt >= 350) return false;
     setTimeout(pump, 120);
     return true;
   }
@@ -645,7 +666,7 @@
   function charImageSrcs(def, kinds) {
     return kinds.map(function (kind) { return def[kind]; }).filter(Boolean);
   }
-  // 通常キャラ全員の指定種別の絵を先読みする（隠しキャラは出現まで読まない）
+  // 通常キャラ全員の指定種別の絵を先読みする（隠しキャラは条件が進むまで読まない）
   function preloadBaseCharImages(kind, priority) {
     preloadImages(BASE_CHAR_ORDER.map(function (id) { return CHARACTERS[id][kind]; }), priority);
   }
@@ -670,7 +691,7 @@
   var titleCharImgs = [];
   CHAR_ORDER.forEach(function (id) {
     var def = CHARACTERS[id];
-    // 隠しキャラは出現後もタイトル画面には出さない（画像も読み込まない）
+    // 隠しキャラは出現後もタイトル画面には出さない
     if (!def.hidden) {
       var titleImg = makeEl("img", "titleCharImg");
       titleImg.setAttribute("data-char", id);
@@ -694,7 +715,7 @@
     img.decoding = "async";
     // lazy だと選択画面を開くまで読み込みが始まらず、タップ時の
     // プレビュー差し替えで未読み込み画像を待つことになるため即時読み込み。
-    // 隠しキャラだけは出現まで src を入れない（読み込み自体もしない）。
+    // 隠しキャラだけは出現までカードに src を入れない（表示しない）。
     if (!def.hidden) img.src = def.normal;
     // 殺意絵は重ねた裏レイヤーに用意しておき、切替時は表示入替だけにする
     // （src差し替えの再デコード待ちをなくす。srcは選択後に初めて入れる）
@@ -806,6 +827,10 @@
           entry.evilImg.style.visibility = "hidden";
           entry.img.style.visibility = "";
           setImgSrc(entry.img, showEvil ? def.evil : def.normal);
+          // 未読み込みの間は前の絵を隠す（殺意レイヤー表示中は戻さない）
+          hideUntilLoaded(entry.img, function () {
+            return !(entry.id === selectedChar && evil);
+          });
         }
       }
       var nameHtml = showEvil ? "殺意<br>" + charNameHTML(def) : charNameHTML(def);
@@ -894,6 +919,8 @@
         setImgSrc(cur, previewSrc); // 別キャラ選択直後など未用意の場合のみ
       }
     }
+    // 未読み込みの間は前のキャラの絵を隠す（名前との不一致を防ぐ）
+    hideUntilLoaded(cur);
     cur.alt = evil ? def.altEvil : def.altNormal;
     previewName.innerHTML = evil ? evilNameHTML(def) : charNameHTML(def);
   }
@@ -904,9 +931,8 @@
     primeImgSrc(previewLayers[1 - previewActive], evil ? def.normal : def.evil);
   }
   // 次の殺意変身で要る絵・奇声を最優先で先読みする（出現時・選択時共通）
-  function preloadEvilAssets(id, extraKinds) {
-    preloadImages(charImageSrcs(CHARACTERS[id],
-      ["evil", "evilChibi"].concat(extraKinds || [])), true);
+  function preloadEvilAssets(id) {
+    preloadImages(charImageSrcs(CHARACTERS[id], ["evil", "evilChibi"]), true);
     preloadVoiceKinds(id, ["evil-start", "start"], true);
   }
   function primeCardEvil(id) {
@@ -979,10 +1005,40 @@
       playVoice("start");
     });
   }
+  /* 隠しキャラの絵は、出現条件があと少し（6/8）まで進んだ時点で
+     表示せず裏で先読みしておく。出現の瞬間に初回読み込みを待つと、
+     音・バナーだけ先に出て絵の表示が遅れるため。タイトルや選択画面に
+     絵が出ることはない（src を入れるのは保持用 Image だけ）。 */
+  var hiddenImagesPrimed = false;
+  function primeHiddenImages() {
+    if (hiddenImagesPrimed) return;
+    hiddenImagesPrimed = true;
+    var def = CHARACTERS[HIDDEN_CHAR_ID];
+    [def.normal, def.evil].forEach(function (src) {
+      if (!src || preloadedImgs[src]) return;
+      var img = new Image();
+      img.decoding = "async";
+      img.fetchPriority = "high";
+      preloadedImgs[src] = img; // デコード済み絵を保持して再読み込みを防ぐ
+      img.src = src;
+      if (img.decode) img.decode().catch(function () {});
+    });
+  }
   function revealHiddenChar() {
     hiddenUnlock.unlocked = true;
     var def = CHARACTERS[HIDDEN_CHAR_ID];
     var entry = charCardEntry(HIDDEN_CHAR_ID);
+    primeHiddenImages();
+    /* 最後のタップは殺意変身なので、その変身バナー／フラッシュを消してから
+       絵の読み込みを待たず即・通常フォームで選択する（forceNormal）。
+       未読み込みの間は hideUntilLoaded が前のキャラの絵を隠すので、
+       「名前・カードは幸子、絵は前のキャラ」という不一致にはならない。 */
+    cancelTransformFx();
+    if (entry) {
+      entry.img.fetchPriority = "high";
+      entry.card.style.display = "";
+    }
+    var seq = selectChar(HIDDEN_CHAR_ID, true, false, true);
     evilBannerCtl.show("隠しキャラ「" + def.name + "」出現！", 2400);
     sachikoFlash();
     sndFever();
@@ -996,46 +1052,7 @@
         { sizeSpread: 13, distBase: 50, distSpread: 100, lift: 50, durBase: 700, durSpread: 400 });
     });
     spawnConfettiN(14);
-    /* 出現まで幸子の絵は読み込んでいないので、ここが初回読み込みになる。
-       先に名前・スキル・カードだけ幸子へ切り替えると、絵が届くまで
-       「プレビューは前のキャラ／カードは空」という不一致になるため、
-       通常絵を最優先で読み込み、デコードできてからカード表示と
-       選択切替を一斉に行う。読み込み中は他の先読みも止めて帯域を譲る。
-       遅すぎる／失敗した場合は待ち続けず、そのまま切り替える。 */
-    var seqAtReveal = selectSeq;
-    var shown = false;
-    preloadPaused = true;
-    function showHiddenChar() {
-      if (shown) return;
-      shown = true;
-      preloadPaused = false;
-      if (!hiddenUnlock.unlocked) return; // 読み込み中に画面を離れたら出さない
-      if (entry) {
-        entry.img.fetchPriority = "high";
-        setImgSrc(entry.img, def.normal);
-        entry.card.style.display = "";
-        popCard(entry);
-      }
-      preloadEvilAssets(HIDDEN_CHAR_ID, ["chibi"]);
-      if (selectSeq !== seqAtReveal) {
-        // 読み込み中に別キャラを選んでいたら、選択は上書きせずカードだけ出す
-        updateCharCards(selectedChar);
-        return;
-      }
-      // 出現バナーは殺意変身バナーと同じ要素を上書きしているので消さない
-      playSelectVoice(selectChar(HIDDEN_CHAR_ID, true, false, true));
-    }
-    var img = new Image();
-    img.decoding = "async";
-    img.fetchPriority = "high";
-    preloadedImgs[def.normal] = img; // デコード済み絵を保持して再読み込みを防ぐ
-    img.onload = function () {
-      if (img.decode) img.decode().then(showHiddenChar, showHiddenChar);
-      else showHiddenChar();
-    };
-    img.onerror = showHiddenChar;
-    img.src = def.normal;
-    setTimeout(showHiddenChar, 3000); // 詰まっても出現を止めない
+    playSelectVoice(seq);
   }
   /* キャラ選択画面を離れたら隠しキャラを消し、進捗もリセットする。
      幸子を選択したまま難易度へ進んだ場合は、その回の選択だけは残して
@@ -1045,7 +1062,6 @@
     hiddenUnlock.normal = [];
     hiddenUnlock.evil = [];
     hiddenUnlock.unlocked = false;
-    preloadPaused = false;
     var entry = charCardEntry(HIDDEN_CHAR_ID);
     if (entry) entry.card.style.display = "none";
     // 出現バナーが次の画面に残らないように消す
@@ -1055,9 +1071,14 @@
     if (hiddenUnlock.unlocked || BASE_CHAR_ORDER.indexOf(id) < 0) return false;
     var list = isEvil ? hiddenUnlock.evil : hiddenUnlock.normal;
     if (list.indexOf(id) < 0) list.push(id);
-    return BASE_CHAR_ORDER.every(function (cid) {
+    var done = BASE_CHAR_ORDER.every(function (cid) {
       return hiddenUnlock.normal.indexOf(cid) >= 0 && hiddenUnlock.evil.indexOf(cid) >= 0;
     });
+    // あと少しで出現する段階で、幸子の絵を裏で先読みして出現を即表示にする
+    if (!done && hiddenUnlock.normal.length + hiddenUnlock.evil.length >= 6) {
+      primeHiddenImages();
+    }
+    return done;
   }
   /* 選択画面に入った時点で選択されている通常キャラ（初期はラベンダーの子）は、
      タップし直さなくても通常選択済みとして数える。殺意フォームで入った場合は
@@ -3027,7 +3048,7 @@
   /* 初期表示の後、アイドル時に次画面以降の絵とボイスを1件ずつ読み込む。
      キャラ選択で差し替える立ち絵・殺意絵と選択ボイスを先に済ませ、
      タップ時に未読み込み・未デコードを待たないようにする。
-     隠しキャラの絵・声は出現まで読み込まない。 */
+     隠しキャラの声は出現まで読み込まない（絵は条件6/8で裏先読み）。 */
   // 通常立ち絵はカード側で読み込み中なので、殺意絵を先に済ませる
   ["evil", "evilChibi", "normal"].forEach(function (kind) { preloadBaseCharImages(kind); });
   preloadImages(charImageSrcs(charDef(), ["chibi", "guts", "down"]));
