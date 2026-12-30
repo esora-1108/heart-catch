@@ -1748,15 +1748,49 @@ body {
 #stage[data-char="sachiko"] .girlDepth.d2 { background: #7f1d1d; }
 #stage[data-char="sachiko"] #girl { width: clamp(160px, 44%, 224px); }
 #stage[data-char="sachiko"][data-state="ended"] #girl { width: clamp(112px, 31%, 144px); }
-.charCard[data-char="sachiko"] .checkBadge { background: #dc2626; box-shadow: 0 5px 14px rgba(220,38,38,0.5); }
-.charCard[data-char="sachiko"][aria-pressed="true"] {
-  box-shadow: 0 16px 36px rgba(220,38,38,0.35), inset 0 0 0 2.5px rgba(245,158,11,0.8);
+/* 幸子だけカード枠に縛られない: 枠・背景なしで、巨大衣装が
+   カードの外（上・左右）へ大きくはみ出すラスボス表示 */
+.charCard[data-char="sachiko"] {
+  border-color: transparent; background: transparent; box-shadow: none;
+  overflow: visible; z-index: 3;
+}
+.charCard[data-char="sachiko"] img {
+  width: 168%; height: 122%;
+  margin: -24% 0 0 -34%;
+  filter: drop-shadow(0 10px 14px rgba(127,29,29,0.45))
+    drop-shadow(0 0 12px rgba(245,158,11,0.55));
+}
+.charCard[data-char="sachiko"] .cardEvilImg {
+  left: -34%; right: auto; top: -18px; bottom: auto;
+  width: 168%; height: calc(122% - 54px);
+}
+.charCard[data-char="sachiko"][aria-pressed="false"] img {
+  opacity: 0.82; transform: none;
+}
+.charCard[data-char="sachiko"][aria-pressed="true"],
+.charCard[data-char="sachiko"].evil {
+  border-color: transparent; background: transparent; box-shadow: none;
+}
+.charCard[data-char="sachiko"][aria-pressed="true"] img {
+  filter: drop-shadow(0 12px 16px rgba(127,29,29,0.5))
+    drop-shadow(0 0 20px rgba(245,158,11,0.95));
+}
+.charCard[data-char="sachiko"].evil img {
+  filter: drop-shadow(0 12px 16px rgba(0,0,0,0.65))
+    drop-shadow(0 0 22px rgba(220,38,38,0.95));
+}
+.charCard[data-char="sachiko"] .checkBadge {
+  top: -8px; right: -8px; z-index: 2;
+  background: #dc2626; box-shadow: 0 5px 14px rgba(220,38,38,0.5);
 }
 .charCard[data-char="sachiko"][aria-pressed="true"] .charName { background: #dc2626; }
 /* カード名は「ラスボス／幸子」の2行固定（行途中で折らない） */
 .charCard[data-char="sachiko"] .charName {
-  font-size: clamp(8.5px, 2.25vw, 12.5px); letter-spacing: -0.04em;
-  padding: 4px 3px; white-space: nowrap; overflow-wrap: normal;
+  bottom: 2px; z-index: 2;
+  font-size: clamp(9.5px, 2.6vw, 13.5px); letter-spacing: -0.04em;
+  padding: 4px 7px; white-space: nowrap; overflow-wrap: normal;
+  border-color: rgba(245,158,11,0.9);
+  box-shadow: 0 6px 16px rgba(127,29,29,0.35);
 }
 
 /* 幸子のキャッチ範囲リング（判定幅0.8×キャラ幅の通常2倍=160%／殺意3倍=240%） */
