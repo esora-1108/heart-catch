@@ -1844,3 +1844,32 @@ body {
 #stage:not([data-state="ended"]) .girlDepth,
 #stage:not([data-state="ended"]) #girlShine,
 #stage:not([data-state="ended"]) #girlSparkles { display: none; }
+
+/* ---------- ランキング難易度タブ ---------- */
+.rankTabs {
+  display: flex; gap: 5px; justify-content: center;
+  margin: 0 0 6px;
+}
+.rankTab {
+  font: inherit; font-size: 12px; font-weight: 800;
+  color: var(--ink-soft); background: rgba(167, 139, 250, 0.14);
+  border: 2px solid transparent; border-radius: 999px;
+  padding: 3px 11px; cursor: pointer; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.rankTab.on {
+  color: #fff; background: var(--pink, #ec4899);
+  border-color: rgba(219, 39, 119, 0.55);
+}
+.rankTab[data-rank-tab="easy"].on { background: #059669; border-color: rgba(4, 120, 87, 0.55); }
+.rankTab[data-rank-tab="hard"].on { background: #dc2626; border-color: rgba(185, 28, 28, 0.55); }
+.rankTab[data-rank-tab="normal"].on { background: #8b5cf6; border-color: rgba(124, 58, 237, 0.55); }
+
+/* ---------- 殺意幸子プレイ中の追加軽量化 ----------
+   範囲リング（殺意幸子は幅240%）とオーラはキャラと一緒に毎フレーム動くため、
+   大きなグラデーション面の再描画が止まりの主因になりやすい。
+   プレイ中はリングを破線だけ・オーラ／フィーバーグローは静止表示にする。 */
+#stage[data-state="playing"] #catchRange { background: none; }
+#stage.evil[data-state="playing"] #evilAura { animation: none; opacity: 0.9; }
+#stage.fever[data-state="playing"] #feverGlow { animation: none; opacity: 0.85; }
+#stage[data-state="playing"] #effectRing { animation: none; box-shadow: none; }
